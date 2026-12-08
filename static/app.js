@@ -151,9 +151,9 @@ function placeholder(e, j, campo) {
 function htmlEditor() {
   const t = T(), recs = recordes(t);
   const cab = edicao
-    ? `<div class="cabeca-treino"><input class="nome" data-c="nome" value="${esc(t.nome)}" aria-label="Nome do treino"><button class="btn lig" data-a="cancelarEd">Cancelar</button><button class="btn ok" data-a="guardarEd">Guardar</button></div>
+    ? `<div class="cabeca-treino"><input class="nome" data-c="nome" value="${esc(t.nome)}" aria-label="Nome do treino"><button class="btn lig" data-a="cancelarEd">Cancelar</button><button class="btn pri" data-a="guardarEd">Guardar</button></div>
        <div class="linha-btn" style="margin-bottom:14px"><label class="rotulo" style="margin:0">Início<input class="entrada" type="datetime-local" data-c="inicio" value="${esc(dtLocal(t.inicio))}"></label><label class="rotulo" style="margin:0">Duração (min)<input class="entrada" inputmode="numeric" data-c="duracao" value="${Math.round((t.fim - t.inicio) / 60000)}"></label></div>`
-    : `<div class="cabeca-treino"><input class="nome" data-c="nome" value="${esc(t.nome)}" aria-label="Nome do treino"><span class="relogio" id="relogio">${fmtRelogio(Date.now() - t.inicio)}</span><button class="btn ok" data-a="terminar">Terminar</button></div>`;
+    : `<div class="cabeca-treino"><input class="nome" data-c="nome" value="${esc(t.nome)}" aria-label="Nome do treino"><span class="relogio" id="relogio">${fmtRelogio(Date.now() - t.inicio)}</span><button class="btn pri" data-a="terminar">Terminar</button></div>`;
   return cab + `<div class="resumo-vivo" id="resumo">${htmlResumo(t)}</div>` +
     (t.exercicios.length ? '' : '<p class="vazio">Ainda não há exercícios neste treino.</p>') +
     t.exercicios.map((e, i) => htmlEx(e, i, recs.get(i))).join('') +
@@ -334,7 +334,7 @@ function cartaoTreino(t) {
 }
 
 function vRotinas() {
-  return `<div class="topo"><div><h1>Rotinas</h1><p>${S.rotinas.length} ${S.rotinas.length === 1 ? 'rotina' : 'rotinas'}, sem limite.</p></div><a class="btn pri" href="#rotina/nova">Nova rotina</a></div>
+  return `<div class="topo"><div><h1>Rotinas</h1><p>${S.rotinas.length} ${S.rotinas.length === 1 ? 'rotina' : 'rotinas'}, sem limite</p></div><a class="btn pri" href="#rotina/nova">Nova rotina</a></div>
     ${S.rotinas.length ? `<div class="grelha">${S.rotinas.map(cartaoRotina).join('')}</div>` : semRotinas()}`;
 }
 function vRotina(id) {
@@ -375,7 +375,7 @@ function vTreinoH(id) {
   const t = S.treinos.find(x => x.id === id);
   if (!t) return '<p class="vazio">Treino não encontrado.</p>';
   const { v, n } = estatTreino(t);
-  return `<div class="topo"><div><h1>${esc(t.nome)}</h1><p>${esc(fDataAno.format(t.inicio))}, ${esc(fHora.format(t.inicio))}</p></div><a class="btn lig" href="#historico">Voltar</a></div>
+  return `<a class="voltar" href="#historico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Histórico</a><div class="topo"><div><h1>${esc(t.nome)}</h1><p>${esc(fDataAno.format(t.inicio))}, ${esc(fHora.format(t.inicio))}</p></div></div>
     <div class="numeros"><div><b>${fmtDur(t.fim - t.inicio)}</b><span>duração</span></div><div><b>${fmtKg(v)}</b><span>kg de volume</span></div><div><b>${n}</b><span>séries</span></div>${t.prs ? `<div><b style="color:var(--verm)">${t.prs}</b><span>recordes</span></div>` : ''}</div>
     ${t.notas ? `<p>${esc(t.notas)}</p>` : ''}
     ${t.exercicios.map(e => { const x = ex(e.exId); let k = 0; return `<div class="cartao"><h3><a href="#exercicio/${esc(x.id)}" style="color:inherit">${esc(x.nome)}</a></h3>${e.nota ? `<p class="meta">${esc(e.nota)}</p>` : ''}
@@ -411,7 +411,7 @@ function vProgresso() {
     <div class="cartao"><div class="secao" style="margin:0"><h3>Últimas 12 semanas</h3></div>
       <div class="tabs">${[['n', 'Treinos'], ['v', 'Volume'], ['h', 'Horas']].map(([k, t]) => `<button class="${metSem === k ? 'on' : ''}" data-a="metSem" data-m="${k}">${t}</button>`).join('')}</div>
       <div class="semanas">${valores.map((v, i) => `<div class="col"><span class="v">${v ? fmtV(v) : ''}</span><div class="bar ${v ? '' : 'zero'}" style="height:${Math.max(2, 100 * v / max * .78)}%"></div><small>${new Date(semanas[i]).getDate()}/${new Date(semanas[i]).getMonth() + 1}</small></div>`).join('')}</div></div>
-    <div class="cartao"><h3>Séries por músculo, últimos 30 dias</h3>${gl.length ? gl.map(([g, n]) => `<div style="display:grid;grid-template-columns:7.5em 1fr 2.5em;gap:10px;align-items:center;margin-top:8px"><span>${esc(g)}</span><div style="height:12px;border-radius:6px;background:var(--azul);width:${100 * n / gmax}%"></div><b style="text-align:right">${n}</b></div>`).join('') : '<p class="vazio">Sem treinos nos últimos 30 dias.</p>'}</div>
+    <div class="cartao"><h3>Séries por músculo, últimos 30 dias</h3>${gl.length ? gl.map(([g, n]) => `<div class="musc"><span>${esc(g)}</span><div class="b" style="width:${100 * n / gmax}%"></div><span>${n}</span></div>`).join('') : '<p class="vazio">Sem treinos nos últimos 30 dias.</p>'}</div>
     <div class="secao"><h2>Por exercício</h2><a class="btn lig" href="#exercicios">Todos</a></div>
     ${top.length ? `<ul class="esc-lista">${top.map(([id, n]) => { const x = ex(id); return `<li data-a="abrirEx" data-id="${esc(id)}"><span class="bolinha">${esc((x.grupo || '?').slice(0, 2))}</span><span class="info">${esc(x.nome)}<small>${n} ${n === 1 ? 'treino' : 'treinos'} · melhor: ${esc(melhorTexto(id))}</small></span></li>`; }).join('')}</ul>` : '<p class="vazio">Termina o primeiro treino para veres aqui a tua evolução.</p>'}`;
 }
@@ -442,9 +442,9 @@ function vExercicio(id) {
   const recs = x.tipo === 'kg'
     ? [['Peso máximo', melhorPor(id, s => s.kg || 0, s => fmtKg(s.kg) + ' kg × ' + s.reps)], ['1RM estimado', melhorPor(id, e1rm, s => fmtKg(e1rm(s)) + ' kg')], ['Melhor série', melhorPor(id, s => vol('kg', s), s => fmtKg(vol('kg', s)) + ' kg')]]
     : [['Melhor marca', melhorPor(id, s => principal(x.tipo, s), s => textoSerie(x.tipo, s))]];
-  return `<div class="topo"><div><h1>${esc(x.nome)}</h1><p>${esc(x.grupo)} · ${esc(x.equip)} · ${esc(TIPOS[x.tipo])}</p></div>
-    <div class="linha-btn">${x.base || !S.exercicios.some(e => e.id === id) ? '' : `<button class="btn lig" data-a="editarEx" data-id="${esc(id)}">Editar</button><button class="btn lig perigo" data-a="apagarEx" data-id="${esc(id)}">Apagar</button>`}<button class="btn lig" data-a="voltar">Voltar</button></div></div>
-    ${sessoes.length ? `<div class="recs">${recs.map(([t, r]) => `<div><b>${esc(r?.txt || '—')}</b><span>${t}${r ? ' · ' + esc(fDataAno.format(r.quando)) : ''}</span></div>`).join('')}</div>
+  return `<button class="voltar" data-a="voltar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Voltar</button><div class="topo"><div><h1>${esc(x.nome)}</h1><p>${esc(x.grupo)} · ${esc(x.equip)} · ${esc(TIPOS[x.tipo])}</p></div>
+    <div class="linha-btn">${x.base || !S.exercicios.some(e => e.id === id) ? '' : `<button class="btn lig" data-a="editarEx" data-id="${esc(id)}">Editar</button><button class="btn lig perigo" data-a="apagarEx" data-id="${esc(id)}">Apagar</button>`}</div></div>
+    ${sessoes.length ? `<div class="recs">${recs.map(([t, r]) => `<div><b>${esc(r?.txt || '—')}</b><span>${t}</span>${r ? `<small>${esc(fDataAno.format(r.quando))}</small>` : ''}</div>`).join('')}</div>
     <div class="cartao"><div class="tabs">${mets.map(([k, t]) => `<button class="${metEx === k ? 'on' : ''}" data-a="metEx" data-m="${k}">${t}</button>`).join('')}</div>
     ${pontos.length > 1 ? `<div class="fig" id="graf" data-un="${esc(un)}"></div>` : '<p class="meta">O gráfico aparece a partir do segundo treino com este exercício.</p>'}</div>
     <div class="secao"><h2>Histórico</h2></div>
@@ -483,10 +483,12 @@ function desenharGrafico() {
     const fd = new Intl.DateTimeFormat('pt-PT', { day: 'numeric', month: 'short' });
     g += `<text x="${m.l}" y="${H - 8}">${esc(fd.format(x0))}</text><text x="${W - m.r}" y="${H - 8}" text-anchor="end">${esc(fd.format(x1))}</text>`;
     const linha = p.map((q, i) => `${i ? 'L' : 'M'}${X(q.x).toFixed(1)},${Y(q.y).toFixed(1)}`).join('');
-    g += `<path d="${linha}L${X(x1)},${H - m.b}L${X(x0)},${H - m.b}Z" fill="var(--azul)" opacity=".12"/><path d="${linha}" fill="none" stroke="var(--azul)" stroke-width="3" stroke-linejoin="round"/>`;
-    if (p.length <= 40) g += p.map(q => `<circle cx="${X(q.x)}" cy="${Y(q.y)}" r="4" fill="var(--azul)"/>`).join('');
+    g += `<path d="${linha}L${X(x1)},${H - m.b}L${X(x0)},${H - m.b}Z" fill="var(--azul)" opacity=".08"/><path d="${linha}" fill="none" stroke="var(--azul)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+    if (p.length <= 40) g += p.map(q => `<circle cx="${X(q.x)}" cy="${Y(q.y)}" r="3" fill="var(--sup)" stroke="var(--azul)" stroke-width="2"/>`).join('');
+    const top = p.reduce((a, q) => q.y >= a.y ? q : a, p[0]);
+    g += `<circle cx="${X(top.x)}" cy="${Y(top.y)}" r="5" fill="var(--verm)" stroke="var(--sup)" stroke-width="2"><title>Recorde</title></circle>`;
     const u = p[p.length - 1];
-    g += `<text x="${X(u.x) - 8}" y="${Y(u.y) - 10}" text-anchor="end" style="font-weight:700;fill:var(--ink);paint-order:stroke;stroke:var(--sup);stroke-width:4px">${esc(fmtN(u.y, 1))} ${esc(un)}</text>`;
+    g += `<text x="${X(u.x) - 8}" y="${Y(u.y) - 10}" text-anchor="end" style="font-weight:600;fill:var(--ink);font-variant-numeric:tabular-nums;paint-order:stroke;stroke:var(--sup);stroke-width:4px">${esc(fmtN(u.y, 1))} ${esc(un)}</text>`;
     el.innerHTML = `<svg role="img" aria-label="Evolução">${g}</svg>`;
   };
   desenha();
@@ -605,7 +607,7 @@ const A = {
       ${t.exercicios.some(e => e.series.some(s => !s.feito)) ? '<p class="meta">As séries não marcadas não são guardadas.</p>' : ''}
       <label class="rotulo" for="t-notas">Notas do treino</label><textarea class="entrada" id="t-notas" rows="2" placeholder="Como correu?"></textarea>
       ${mudouRot ? `<label style="display:flex;gap:10px;align-items:center;margin-top:12px"><input type="checkbox" id="t-rot" style="width:22px;height:22px"> Atualizar a rotina "${esc(rot.nome)}" com estes exercícios e séries</label>` : ''}
-      <div class="linha-btn" style="justify-content:flex-end;margin-top:18px"><button class="btn lig" data-r="0">Continuar a treinar</button><button class="btn ok" data-r="1">Guardar treino</button></div>`,
+      <div class="linha-btn" style="justify-content:flex-end;margin-top:18px"><button class="btn lig" data-r="0">Continuar a treinar</button><button class="btn pri" data-r="1">Guardar treino</button></div>`,
       (c, f) => c.addEventListener('click', ev => { const b = ev.target.closest('[data-r]'); if (b) f(b.dataset.r === '1' ? { notas: $('#t-notas').value.trim(), rot: $('#t-rot')?.checked } : null); }));
     if (!ok) return;
     final.notas = ok.notas; final.prs = recs.size;
