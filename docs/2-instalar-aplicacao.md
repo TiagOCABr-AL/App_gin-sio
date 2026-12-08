@@ -4,33 +4,23 @@ Faz isto depois de terminares a [Parte 1](1-instalar-linux.md). Todos os comando
 
 Tempo previsto: 10 minutos.
 
-## Passo 1 · Dar ao portátil acesso de leitura ao código
+## Passo 1 · Descarregar o código
 
-O código está num repositório privado no teu GitHub. O portátil precisa de uma "chave" para o poder descarregar.
-
-1. Cria a chave (cola tudo e carrega em Enter):
-
-   ```
-   ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519 -C "portatil-treinos"
-   cat ~/.ssh/id_ed25519.pub
-   ```
-
-2. Aparece uma linha que começa por `ssh-ed25519`. Seleciona-a toda e copia-a (no PowerShell, seleciona com o rato e carrega em Enter para copiar).
-3. No browser, abre a página do repositório no GitHub, depois **Settings → Deploy keys → Add deploy key**.
-   - *Title*: `portátil treinos`
-   - *Key*: cola a linha
-   - **Não** marques *Allow write access*.
-   - Carrega em **Add key**.
-
-   (Se preferires, envia-me essa linha e eu adiciono a chave por ti. Não é secreta: é a parte pública.)
-
-## Passo 2 · Descarregar o código
+O código está no repositório `App_gin-sio` do teu GitHub. Como o repositório é público, não precisa de chaves:
 
 ```
-git clone git@github.com:TiagOCABr-AL/treinos.git ~/treinos
+git clone https://github.com/TiagOCABr-AL/App_gin-sio.git ~/treinos
 ```
 
-Na primeira vez pergunta *Are you sure you want to continue connecting?*. Escreve `yes` e Enter.
+(Público quer dizer que qualquer pessoa pode ver o código. Os teus treinos nunca vão para o GitHub: ficam só no portátil.)
+
+## Passo 2 · Confirmar que descarregou
+
+```
+ls ~/treinos
+```
+
+Deves ver, entre outros, `server.py`, `instalar.sh` e a pasta `static`.
 
 ## Passo 3 · Instalar
 
