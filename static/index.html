@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d4ed8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Treinos">
+<title>Treinos</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icone-180.png">
+<link rel="stylesheet" href="/estilo.css">
+</head>
+<body>
+<div class="app">
+  <nav class="nav" aria-label="Secções">
+    <div class="marca"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#disco"/></svg><span>Treinos</span></div>
+    <a href="#treino" data-v="treino"><svg viewBox="0 0 24 24"><path d="M3 10h2v4H3zM19 10h2v4h-2zM6 7h3v10H6zM15 7h3v10h-3zM9 11h6v2H9z"/></svg><span>Treino</span></a>
+    <a href="#rotinas" data-v="rotinas"><svg viewBox="0 0 24 24"><path d="M5 4h14v2H5zM5 9h14v2H5zM5 14h9v2H5zM5 19h6v1H5z"/></svg><span>Rotinas</span></a>
+    <a href="#historico" data-v="historico"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9h-2a7 7 0 1 1-2.05-4.95L14 10h7V3l-2.64 2.64A9 9 0 0 0 12 3zm-1 4h2v5.6l3.7 2.2-1 1.7L11 13.7z"/></svg><span>Histórico</span></a>
+    <a href="#progresso" data-v="progresso"><svg viewBox="0 0 24 24"><path d="M3 19h18v2H3zM5 11h3v7H5zM10.5 6h3v12h-3zM16 13h3v5h-3z"/></svg><span>Progresso</span></a>
+    <a href="#exercicios" data-v="exercicios"><svg viewBox="0 0 24 24"><path d="M4 5h16v3H4zM4 10.5h16v3H4zM4 16h10v3H4z"/></svg><span>Exercícios</span></a>
+  </nav>
+  <main id="vista" tabindex="-1"><p class="vazio">A carregar…</p></main>
+</div>
+<div id="descanso" class="descanso" hidden></div>
+<div id="modal" class="modal" hidden></div>
+<div id="aviso" class="aviso" role="status" aria-live="polite"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="disco" viewBox="0 0 64 64">
+    <circle cx="32" cy="32" r="30" fill="#1d4ed8"/>
+    <circle cx="32" cy="32" r="22" fill="none" stroke="#fff" stroke-opacity=".25" stroke-width="2"/>
+    <circle cx="32" cy="32" r="8" fill="#fff"/>
+    <circle cx="32" cy="32" r="4" fill="#0f1320"/>
+  </symbol>
+</svg>
+<script src="/biblioteca.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
