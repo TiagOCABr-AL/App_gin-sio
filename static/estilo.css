@@ -340,3 +340,9 @@ tr.extra td{padding-top:0;font:400 12px var(--m);color:var(--sub);text-align:lef
 .rot-linha .btn.pri{background:var(--acc-f);border-color:transparent;color:color-mix(in srgb,var(--acc) 78%,var(--ink))}
 .rot-linha .btn.pri:hover{background:color-mix(in srgb,var(--acc) 24%,var(--sup))}
 @media(max-width:520px){.rot-linha{flex-wrap:wrap;padding:16px}.rot-linha .info{flex-basis:100%}.rot-linha .btn.pri{order:-1;flex:1}.rot-linha .info{order:-2}}
+.campo-senha{position:relative;display:block}
+.campo-senha .entrada{padding-right:52px}
+.ver-senha{position:absolute;top:0;right:0;width:48px;height:100%;min-height:44px;display:grid;place-items:center;border:0;background:none;color:var(--sub);cursor:pointer;border-radius:0 8px 8px 0}
+.ver-senha:hover{color:var(--ink)}
+.ver-senha svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.campo-senha .entrada::-ms-reveal{display:none}

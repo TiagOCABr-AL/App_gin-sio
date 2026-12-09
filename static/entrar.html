@@ -37,6 +37,26 @@
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
+// botão de olho para ver a palavra-passe antes de a enviar
+const OLHO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const OLHO_RISCADO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M4 4l16 16"/></svg>';
+function olhos(raiz) {
+  for (const i of raiz.querySelectorAll('input[type=password]')) {
+    if (i.parentElement.classList.contains('campo-senha')) continue;
+    const w = document.createElement('span'); w.className = 'campo-senha';
+    i.replaceWith(w); w.append(i);
+    w.insertAdjacentHTML('beforeend', `<button type="button" class="ver-senha" aria-label="Mostrar palavra-passe" aria-pressed="false">${OLHO}</button>`);
+  }
+}
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('.ver-senha'); if (!b) return;
+  ev.preventDefault(); ev.stopPropagation();
+  const i = b.parentElement.querySelector('input'), ver = i.type === 'password';
+  i.type = ver ? 'text' : 'password';
+  b.innerHTML = ver ? OLHO_RISCADO : OLHO;
+  b.setAttribute('aria-label', ver ? 'Esconder palavra-passe' : 'Mostrar palavra-passe'); b.setAttribute('aria-pressed', String(ver));
+}, true);
+olhos(document);
 let modo = 'entrar', estado = { abertos: true, primeira: false };
 function mudar(m) {
   modo = m;
@@ -67,6 +87,7 @@ $('f').addEventListener('submit', async ev => {
     if (senha.length < 8) return erro('A palavra-passe tem de ter pelo menos 8 caracteres.');
     if (senha !== $('s2').value) return erro('As duas palavras-passe não são iguais.');
   }
+  document.querySelectorAll('.campo-senha input').forEach(i => { i.type = 'password'; });
   $('ok').disabled = true;
   try {
     const r = await fetch('/api/' + (modo === 'criar' ? 'registar' : 'entrar'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nome, senha }) });
