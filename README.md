@@ -9,6 +9,7 @@ Corre num computador em casa (um portátil antigo com Ubuntu Server) e abre-se n
 1. [Instalar o Linux no portátil](docs/1-instalar-linux.md)
 2. [Instalar a aplicação](docs/2-instalar-aplicacao.md)
 3. [Cópias de segurança no disco externo](docs/3-disco-externo.md)
+4. [Tailscale: HTTPS, instalar a app e acesso fora de casa](docs/4-tailscale.md)
 
 ## Como está feita
 

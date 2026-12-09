@@ -430,7 +430,14 @@ window.addEventListener('appinstalled', () => { pedidoInstalar = null; aviso('Ap
 if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});
 function ajudaInstalar() {
   const origem = location.origin, seguro = window.isSecureContext;
+  if (seguro) return modal(`<button class="btn lig fechar" data-r="x">Fechar</button><h2>Como instalar</h2>
+    ${pedidoInstalar ? '<p><button class="btn pri" data-a="instalarJa">Instalar agora</button></p>' : ''}
+    <h3>Telemóvel Android (Chrome)</h3><ol><li>Menu <b>⋮</b> → <b>Instalar app</b> (ou <b>Adicionar ao ecrã principal</b> → <b>Instalar</b>).</li></ol>
+    <h3>Computador (Chrome ou Edge)</h3><ol><li>Ícone de instalar no fim da barra de endereço, ou menu <b>⋮</b> → <b>Transmitir, guardar e partilhar</b> → <b>Instalar página como app</b>.</li></ol>
+    <p class="meta">iPhone: Safari → partilhar → <b>Adicionar ao ecrã principal</b>.</p>`,
+    (c, f) => c.addEventListener('click', ev => { const b = ev.target.closest('[data-a="instalarJa"]'); if (b && pedidoInstalar) { pedidoInstalar.prompt(); f(null); } else if (ev.target.closest('[data-r]')) f(null); }));
   return modal(`<button class="btn lig fechar" data-r="x">Fechar</button><h2>Como instalar</h2>
+    <p>A forma recomendada é abrires a aplicação pelo endereço do Tailscale (<b>https://…ts.net</b>, ver o guia 4 no repositório): aí instala-se normalmente, sem truques.</p>
     ${seguro ? '' : `<p>Os browsers só instalam aplicações de sites seguros (HTTPS). Como esta aplicação corre no teu portátil, em <b>${esc(origem)}</b>, há duas formas de a ter como app.</p>`}
     <h3>No computador (Chrome ou Edge)</h3>
     <ol><li>Abre ${esc(origem)} no Chrome.</li><li>Menu <b>⋮</b> → <b>Transmitir, guardar e partilhar</b> → <b>Criar atalho…</b></li><li>Marca <b>Abrir como janela</b> e carrega em <b>Criar</b>.</li></ol>
