@@ -3,14 +3,19 @@
 
 1. Guarda uma cópia da base de dados por dia em <pasta de dados>/copias e apaga
    as que tenham mais de 60 dias.
-2. Se TREINOS_COPIA_GIT apontar para um repositório git (por exemplo, um
+2. Se TREINOS_COPIA_DISCO apontar para uma pasta num disco externo (montado
+   com configurar-disco.sh), copia para lá a base de dados e um treinos.json
+   legível. Se o disco não estiver ligado, regista o erro e a aplicação avisa.
+   Ver docs/3-disco-externo.md.
+3. Opcional: se TREINOS_COPIA_GIT apontar para um repositório git (por exemplo, um
    repositório privado no GitHub), grava lá todos os dados em treinos.json e
    envia-os (git push). É a cópia fora de casa: se o portátil avariar, os
-   dados continuam no GitHub. Ver docs/3-copia-fora-de-casa.md.
+   dados continuam no GitHub. Ver docs/extra-copia-github.md.
 
 Pode ser corrido à mão: python3 copia.py
 """
 import json
+import shutil
 import os
 import sqlite3
 import subprocess
@@ -21,6 +26,7 @@ DADOS = Path(os.environ.get("TREINOS_DADOS", Path(__file__).resolve().parent / "
 BD = DADOS / "treinos.db"
 PASTA = DADOS / "copias"
 ESTADO = DADOS / "estado-copias.json"
+DISCO = os.environ.get("TREINOS_COPIA_DISCO", "").strip()
 GIT = os.environ.get("TREINOS_COPIA_GIT", "").strip()
 MANTER_DIAS = 60
 COLECOES = ("rotinas", "treinos", "exercicios", "medidas", "definicoes")
@@ -54,6 +60,7 @@ def copia_local():
             f.unlink()
     gravar_estado(local=time.time(), local_ficheiro=destino.name)
     print(f"Cópia local feita: {destino}")
+    return destino
 
 
 def exportar():
@@ -65,6 +72,49 @@ def exportar():
         pacote[c] = docs
     con.close()
     return pacote
+
+
+def montado(pasta):
+    """Verdadeiro se a pasta está num disco montado a sério (não no SSD nem num automount vazio)."""
+    pontos = {}
+    with open("/proc/self/mounts") as f:
+        for linha in f:
+            partes = linha.split()
+            pontos[partes[1].replace("\\040", " ")] = partes[2]
+    p = Path(pasta).resolve()
+    for cand in [p, *p.parents]:
+        tipo = pontos.get(str(cand))
+        if tipo and tipo != "autofs":
+            return str(cand) != "/"
+    return False
+
+
+def copia_disco(ficheiro_bd):
+    if not DISCO:
+        return
+    raiz = Path(DISCO)
+    try:
+        # aceder ao ponto de montagem acorda o automount; sem disco dá erro
+        os.listdir(raiz.parent)
+        ok = montado(raiz.parent)
+    except OSError:
+        ok = False
+    if not ok:
+        gravar_estado(disco_erro="O disco externo não está ligado")
+        print("Aviso: o disco externo não está ligado; cópia para o disco não feita.")
+        return
+    try:
+        raiz.mkdir(parents=True, exist_ok=True)
+        dia = time.strftime("%Y-%m-%d")
+        shutil.copyfile(ficheiro_bd, raiz / ficheiro_bd.name)
+        (raiz / f"treinos-{dia}.json").write_text(json.dumps(exportar(), ensure_ascii=False, indent=1, sort_keys=True))
+        livre = shutil.disk_usage(raiz).free
+    except OSError as e:
+        gravar_estado(disco_erro=f"Erro a escrever no disco: {e}")
+        print("Erro a escrever no disco externo:", e)
+        return
+    gravar_estado(disco=time.time(), disco_erro="", disco_livre=livre)
+    print(f"Cópia no disco externo feita: {raiz}")
 
 
 def git(*args):
@@ -98,5 +148,6 @@ def copia_fora():
 if __name__ == "__main__":
     if not BD.exists():
         raise SystemExit(f"Não encontrei a base de dados em {BD}")
-    copia_local()
+    destino = copia_local()
+    copia_disco(destino)
     copia_fora()

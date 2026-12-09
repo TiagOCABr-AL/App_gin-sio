@@ -4,7 +4,7 @@
 set -euo pipefail
 
 if [ "$(id -u)" -ne 0 ]; then echo "Corre com sudo: sudo ./instalar.sh"; exit 1; fi
-UTILIZADOR="${SUDO_USER:-alexandra}"
+UTILIZADOR="${SUDO_USER:-$(stat -c %U "$(dirname "$0")")}"
 PASTA="$(cd "$(dirname "$0")" && pwd)"
 DADOS=/var/lib/treinos
 PORTA="${PORTA:-80}"

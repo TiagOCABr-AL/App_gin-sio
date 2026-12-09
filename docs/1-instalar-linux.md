@@ -50,7 +50,7 @@ O instalador funciona com o teclado: setas para mudar de opção, Espaço para m
 | Ubuntu archive mirror | Deixa como está e avança. |
 | Guided storage configuration | **Use an entire disk**, escolhe o SSD Samsung. **Desmarca** *Set up this disk as an LVM group*. |
 | Storage configuration | Confirma com **Done** e depois **Continue**. É aqui que o disco é apagado. |
-| Profile configuration | *Your name*: o teu nome. *Your server's name*: `treinos`. *Pick a username*: `alexandra` (só minúsculas, sem acentos). *Password*: uma palavra-passe que não te esqueças. **Escreve-a num papel.** |
+| Profile configuration | *Your name*: o teu nome. *Your server's name*: `bxtjservidor`. *Pick a username*: `bxtj` (só minúsculas, sem acentos). *Password*: uma palavra-passe que não te esqueças. **Escreve-a num papel.** |
 | Upgrade to Ubuntu Pro | **Skip for now**. |
 | SSH configuration | **Marca** *Install OpenSSH server*. Deixa o resto como está. |
 | Featured server snaps | Não marques nada. |
@@ -59,7 +59,7 @@ A instalação demora 10 a 20 minutos. Quando aparecer **Reboot Now**, carrega, 
 
 ## Passo 5 · Primeira entrada e descobrir o endereço
 
-1. Depois de reiniciar aparece `treinos login:`. Escreve `alexandra`, Enter, e a palavra-passe (não aparece nada enquanto escreves, é normal).
+1. Depois de reiniciar aparece `bxtjservidor login:`. Escreve `bxtj`, Enter, e a palavra-passe (não aparece nada enquanto escreves, é normal).
 2. Escreve este comando e carrega em Enter:
 
    ```
@@ -73,14 +73,14 @@ A partir daqui podes trabalhar a partir do computador principal e copiar e colar
 ## Passo 6 · Ligar-te ao portátil a partir do computador principal
 
 1. No computador principal (Windows), abre o **PowerShell** (procura "PowerShell" no menu Iniciar).
-2. Escreve, trocando *ENDEREÇO* pelo número que apontaste:
+2. Escreve (o endereço do teu portátil é `192.168.1.122`):
 
    ```
-   ssh alexandra@ENDEREÇO
+   ssh bxtj@192.168.1.122
    ```
 
 3. Na primeira vez pergunta *Are you sure you want to continue connecting?*. Escreve `yes` e Enter. Depois mete a palavra-passe.
-4. Ficas com `alexandra@treinos:~$`. Tudo o que escreveres aqui é executado no portátil. Para colar no PowerShell, usa o botão direito do rato.
+4. Ficas com `bxtj@bxtjservidor:~$`. Tudo o que escreveres aqui é executado no portátil. Para colar no PowerShell, usa o botão direito do rato.
 
 ## Passo 7 · Atualizar o sistema e prepará-lo para ficar sempre ligado
 
@@ -119,11 +119,11 @@ sudo ufw --force enable
 sudo reboot
 ```
 
-A ligação do PowerShell fecha. Espera um minuto e volta a ligar-te com `ssh alexandra@ENDEREÇO`. Se entrar, está tudo bem. Já podes fechar a tampa.
+A ligação do PowerShell fecha. Espera um minuto e volta a ligar-te com `ssh bxtj@192.168.1.122`. Se entrar, está tudo bem. Já podes fechar a tampa.
 
 ## Passo 8 · Fixar o endereço no router (recomendado)
 
-O router pode dar outro endereço ao portátil depois de um corte de luz, e o link da aplicação deixaria de funcionar. Para o evitar, entra na página do router e procura uma opção chamada *Reserva de DHCP*, *Endereço IP fixo* ou *DHCP estático*, e associa o dispositivo `treinos` ao *ENDEREÇO* atual. O sítio exato depende do router. Se me disseres qual é o teu operador (MEO, NOS, Vodafone, DIGI) ou o modelo do router, dou-te os passos certos.
+O router pode dar outro endereço ao portátil depois de um corte de luz, e o link da aplicação deixaria de funcionar. Para o evitar, entra na página do router e procura uma opção chamada *Reserva de DHCP*, *Endereço IP fixo* ou *DHCP estático*, e associa o dispositivo `bxtjservidor` ao *ENDEREÇO* atual. O sítio exato depende do router. Se me disseres qual é o teu operador (MEO, NOS, Vodafone, DIGI) ou o modelo do router, dou-te os passos certos.
 
 ## Notas sobre o portátil
 

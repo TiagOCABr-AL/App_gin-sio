@@ -462,8 +462,15 @@ function cartaoTreino(t) {
     <p class="lista-ex" style="margin-top:6px">${t.exercicios.map(e => `${e.series.length} × ${esc(ex(e.exId).nome)}`).join('<br>')}</p></a>`;
 }
 
+function avisoDisco() {
+  if (!estadoCopias) { lerEstadoCopias(); return ''; }
+  const e = estadoCopias;
+  if (!e.disco_configurado || (!e.disco_erro && e.disco && Date.now() - e.disco * 1000 < 2 * 864e5)) return '';
+  const txt = e.disco_erro ? (e.disco_erro.includes('não está ligado') ? 'O disco das cópias não estava ligado na última cópia.' : 'A última cópia para o disco externo falhou.') : 'Há mais de 2 dias que não se faz cópia para o disco externo.';
+  return `<a class="cartao clic aviso-disco" href="#definicoes"><span><b>${txt}</b><span class="meta">Confirma que o disco está ligado à corrente e ao portátil. A cópia seguinte é às 03:30.</span></span><span aria-hidden="true">›</span></a>`;
+}
 function vRotinas() {
-  return `<div class="topo"><div><h1>Rotinas</h1><p>${S.rotinas.length} ${S.rotinas.length === 1 ? 'rotina' : 'rotinas'}, sem limite</p></div><a class="btn pri" href="#rotina/nova">Nova rotina</a></div>
+  return avisoDisco() + `<div class="topo"><div><h1>Rotinas</h1><p>${S.rotinas.length} ${S.rotinas.length === 1 ? 'rotina' : 'rotinas'}, sem limite</p></div><a class="btn pri" href="#rotina/nova">Nova rotina</a></div>
     ${S.rotinas.length ? `<div class="grelha">${S.rotinas.map(cartaoRotina).join('')}</div>` : semRotinas()}`;
 }
 function vRotina(id) {
@@ -499,14 +506,17 @@ function vHistorico() {
 }
 let estadoCopias = null;
 function lerEstadoCopias() {
-  api('GET', 'copias').then(e => { const mudou = JSON.stringify(e) !== JSON.stringify(estadoCopias); estadoCopias = e; if (mudou && location.hash === '#definicoes') render(); }).catch(() => {});
+  api('GET', 'copias').then(e => { const mudou = JSON.stringify(e) !== JSON.stringify(estadoCopias); estadoCopias = e; if (mudou && ['#definicoes', '#rotinas'].includes(location.hash)) render(); }).catch(() => {});
 }
 function htmlCopias() {
   if (!estadoCopias) lerEstadoCopias();
   const e = estadoCopias || {}, quando = seg => seg ? `${fDataAno.format(seg * 1000)}, ${fHora.format(seg * 1000)}` : 'nunca';
-  const fora = !e.fora_configurada ? 'Fora de casa: <b>por configurar</b> (ver o guia 3 no repositório)'
-    : e.fora_erro ? `Fora de casa: <b style="color:var(--verm)">falhou</b> (${esc(e.fora_erro)})` : `Fora de casa (GitHub): ${esc(quando(e.fora))}`;
-  return `<div class="secao"><h2>Cópias de segurança</h2></div><div class="cartao"><p class="meta" style="margin-top:0">${estadoCopias ? `No portátil: ${esc(quando(e.local))}<br>${fora}` : 'O servidor faz uma cópia todas as noites às 03:30.'}</p>
+  const livre = b => b >= 1e12 ? fmtN(b / 1e12, 1) + ' TB' : fmtN(b / 1e9, 0) + ' GB';
+  const disco = !e.disco_configurado ? 'Disco externo: <b>por configurar</b> (guia 3 no repositório)'
+    : e.disco_erro ? `Disco externo: <b style="color:var(--verm)">${esc(e.disco_erro)}</b>${e.disco ? ` · última cópia ${esc(quando(e.disco))}` : ''}`
+    : `Disco externo: ${esc(quando(e.disco))}${e.disco_livre ? ` · ${livre(e.disco_livre)} livres` : ''}`;
+  const fora = e.fora_configurada ? '<br>' + (e.fora_erro ? `GitHub: <b style="color:var(--verm)">falhou</b> (${esc(e.fora_erro)})` : `GitHub: ${esc(quando(e.fora))}`) : '';
+  return `<div class="secao"><h2>Cópias de segurança</h2></div><div class="cartao"><p class="meta" style="margin-top:0">${estadoCopias ? `Todas as noites às 03:30.<br>No portátil: ${esc(quando(e.local))}<br>${disco}${fora}` : 'O servidor faz uma cópia todas as noites às 03:30.'}</p>
     <p class="meta">Podes também descarregar uma cópia completa para guardares noutro sítio, ou repor uma cópia.</p>
     <div class="linha-btn"><a class="btn" href="/api/exportar" download>Descarregar cópia</a><label class="btn">Repor cópia<input type="file" accept="application/json,.json" id="importar" hidden></label></div></div>
     <div class="secao"><h2>Exportar para folha de cálculo</h2></div><div class="cartao"><p class="meta" style="margin-top:0">Ficheiros CSV que abrem no Excel ou no Google Sheets. O dos treinos usa as mesmas colunas do Hevy, por isso também serve para levar os dados para outra aplicação.</p>
