@@ -1085,26 +1085,71 @@ function mudouHash() {
   if (depoisDeVoltar) { const h = depoisDeVoltar; depoisDeVoltar = null; history.replaceState({ d: dAtual }, '', h); }
   if (edicao && !location.hash.startsWith('#treino')) edicao = null;
   render();
+  animarEntrada();
   if (location.hash !== ultimoHash) window.scrollTo(0, 0);
   ultimoHash = location.hash;
 }
 window.addEventListener('hashchange', mudouHash);
-document.querySelector('.nav').addEventListener('click', ev => { const a = ev.target.closest('a[data-v]'); if (!a) return; ev.preventDefault(); irSecao(a.dataset.v); });
-// deslizar para o lado muda de secção
+document.querySelector('.nav').addEventListener('click', ev => { const a = ev.target.closest('a[data-v]'); if (!a) return; ev.preventDefault(); irSecaoAnimado(a.dataset.v); });
+// deslizar para o lado muda de secção: o ecrã acompanha o dedo e assenta com uma animação suave
+const reduzMov = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const SUAVE = 'cubic-bezier(.22,.8,.3,1)';
+let entrada = 0, saidaPend = null; // direção da próxima entrada animada (1 = vem da direita, -1 = da esquerda)
+function animarEntrada() {
+  const dir = entrada; entrada = 0;
+  if (saidaPend) { saidaPend.cancel(); saidaPend = null; }
+  if (!dir || reduzMov() || !vista.animate) return;
+  vista.animate([{ transform: `translateX(${dir * 56}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 320, easing: SUAVE });
+}
+function irSecaoAnimado(v) {
+  const i = PRINCIPAIS.indexOf(secaoAtual()), j = PRINCIPAIS.indexOf(v);
+  entrada = i < 0 || j < 0 || i === j ? 0 : (j > i ? 1 : -1);
+  irSecao(v);
+}
 {
-  let x0 = null, y0 = 0, t0 = 0;
+  let x0 = null, y0 = 0, t0 = 0, dx = 0, modo = null, temProx = false, ultX = 0, ultT = 0, vel = 0;
+  const larg = () => vista.clientWidth || innerWidth;
+  const por = (x, op) => { vista.style.transform = x ? `translateX(${x}px)` : ''; vista.style.opacity = op == null ? '' : op; };
   vista.addEventListener('touchstart', ev => {
     const t = ev.target;
-    if (ev.touches.length !== 1 || fecharModal || t.closest('input,textarea,select,.tabs,.scroll,.fig,.series,.filtros')) { x0 = null; return; }
-    x0 = ev.touches[0].clientX; y0 = ev.touches[0].clientY; t0 = Date.now();
+    if (ev.touches.length !== 1 || fecharModal || t.closest('input,textarea,select,.tabs,.scroll,.fig,.series,.filtros,.cal-grelha') || PRINCIPAIS.indexOf(secaoAtual()) < 0) { x0 = null; return; }
+    x0 = ultX = ev.touches[0].clientX; y0 = ev.touches[0].clientY; t0 = ultT = Date.now(); dx = 0; vel = 0; modo = null;
+    vista.getAnimations?.().forEach(a => a.cancel());
   }, { passive: true });
-  vista.addEventListener('touchend', ev => {
+  vista.addEventListener('touchmove', ev => {
     if (x0 == null) return;
-    const dx = ev.changedTouches[0].clientX - x0, dy = ev.changedTouches[0].clientY - y0; x0 = null;
-    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.8 || Date.now() - t0 > 700) return;
-    const v = secaoAtual(), i = PRINCIPAIS.indexOf(v); if (i < 0) return;
-    const n = PRINCIPAIS[i + (dx < 0 ? 1 : -1)]; if (n) irSecao(n);
+    const x = ev.touches[0].clientX, y = ev.touches[0].clientY;
+    if (!modo) {
+      const ax = Math.abs(x - x0), ay = Math.abs(y - y0);
+      if (ax < 8 && ay < 8) return;
+      modo = ax > ay * 1.3 ? 'h' : 'v';
+      if (modo === 'v') { x0 = null; return; }
+      const i = PRINCIPAIS.indexOf(secaoAtual());
+      temProx = d => !!PRINCIPAIS[i + d];
+      vista.style.willChange = 'transform';
+    }
+    const agora = Date.now(); vel = (x - ultX) / Math.max(1, agora - ultT) * .6 + vel * .4; ultX = x; ultT = agora;
+    dx = x - x0;
+    const pode = temProx(dx < 0 ? 1 : -1);
+    const mov = pode ? dx : dx * .2; // resistência quando não há secção para esse lado
+    if (!reduzMov()) por(mov, pode ? 1 - Math.min(.35, Math.abs(mov) / larg() * .5) : null);
   }, { passive: true });
+  const fim = () => {
+    if (x0 == null || modo !== 'h') { x0 = null; return; }
+    x0 = null; vista.style.willChange = '';
+    const dir = dx < 0 ? 1 : -1, w = larg();
+    const vai = temProx(dir) && (Math.abs(dx) > w * .28 || (Math.abs(vel) > .45 && Math.sign(vel) === -dir && Math.abs(dx) > 30));
+    const atual = vista.style.transform, op = vista.style.opacity || 1;
+    por(0);
+    if (reduzMov() || !vista.animate) { if (vai) irSecao(PRINCIPAIS[PRINCIPAIS.indexOf(secaoAtual()) + dir]); return; }
+    if (!vai) { if (atual) vista.animate([{ transform: atual, opacity: op }, { transform: 'none', opacity: 1 }], { duration: 300, easing: SUAVE }); return; }
+    const n = PRINCIPAIS[PRINCIPAIS.indexOf(secaoAtual()) + dir];
+    const saida = vista.animate([{ transform: atual || 'none', opacity: op }, { transform: `translateX(${-dir * w * .45}px)`, opacity: 0 }], { duration: 200, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
+    saidaPend = saida;
+    saida.onfinish = () => { entrada = dir; irSecao(n); setTimeout(() => { if (saidaPend === saida) { saida.cancel(); saidaPend = null; } }, 800); };
+  };
+  vista.addEventListener('touchend', fim, { passive: true });
+  vista.addEventListener('touchcancel', () => { if (x0 != null && modo === 'h') { dx = 0; fim(); } x0 = null; }, { passive: true });
 }
 
 // ---------- ações ----------
