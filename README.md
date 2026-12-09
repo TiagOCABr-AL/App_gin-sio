@@ -4,6 +4,8 @@ Aplicação pessoal para registar treinos de ginásio em casa: rotinas sem limit
 
 Corre num computador em casa (um portátil antigo com Ubuntu Server) e abre-se no telemóvel ou no computador pela Wi-Fi.
 
+Cada pessoa tem a sua conta (nome de utilizador e palavra-passe) e só vê os seus próprios treinos. A primeira conta criada é a conta principal: fica com os dados que já existiam e gere as outras (Definições → Contas).
+
 ## Instalação
 
 1. [Instalar o Linux no portátil](docs/1-instalar-linux.md)
@@ -13,7 +15,7 @@ Corre num computador em casa (um portátil antigo com Ubuntu Server) e abre-se n
 
 ## Como está feita
 
-- `server.py`: servidor em Python, só com a biblioteca padrão. Não precisa de instalar nada.
+- `server.py`: servidor em Python, só com a biblioteca padrão. Não precisa de instalar nada. Palavras-passe guardadas com scrypt (nunca em texto), sessões aleatórias guardadas só como hash, limite de tentativas erradas e dados separados por conta.
 - `static/`: a interface (HTML, CSS e JavaScript simples, sem frameworks).
 - `static/biblioteca.js`: a lista de exercícios incluída. Os exercícios que criares na aplicação ficam na base de dados.
 - Base de dados SQLite em `/var/lib/treinos/treinos.db`, com cópia diária em `/var/lib/treinos/copias` e no disco externo (`configurar-disco.sh`).

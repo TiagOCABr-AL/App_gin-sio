@@ -29,7 +29,7 @@ cd ~/treinos
 sudo ./instalar.sh
 ```
 
-O instalador pergunta se queres uma palavra-passe para a aplicação. Recomendo que sim, mesmo em casa: qualquer pessoa ligada à tua Wi-Fi conseguiria abrir a aplicação sem ela. Só a pedes uma vez em cada dispositivo.
+Quando abrires a aplicação pela primeira vez, cria a tua conta (nome de utilizador e palavra-passe). A primeira conta criada é a conta principal: fica com os dados que já existirem e pode gerir as contas dos outros em Definições → Contas.
 
 O instalador também abre a porta 80 na firewall (`ufw`), para o telemóvel e o computador chegarem à aplicação. Não precisas de o fazer à mão.
 
@@ -86,5 +86,5 @@ cd ~/treinos
 | Ver os últimos erros | `journalctl -u treinos -n 30` |
 | Reiniciar a aplicação | `sudo systemctl restart treinos` |
 | Fazer uma cópia agora | `TREINOS_DADOS=/var/lib/treinos python3 ~/treinos/copia.py` |
-| Mudar a palavra-passe | `sudo nano /etc/treinos.env`, muda o texto depois de `TREINOS_SENHA=`, grava com Ctrl+O e sai com Ctrl+X; depois reinicia a aplicação |
+| Mudar a palavra-passe | Na aplicação: Definições → Perfil → Palavra-passe |
 | Desligar o portátil em segurança | `sudo poweroff` |
