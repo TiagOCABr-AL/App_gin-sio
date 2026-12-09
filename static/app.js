@@ -416,7 +416,7 @@ function vTreino() {
   return `<div class="topo"><div><h1>Treinar</h1><p>${esc(hoje)} · ${nSem === 1 ? '1 treino' : nSem + ' treinos'} esta semana</p></div></div>
     <button class="btn pri larga" data-a="vazio">Começar treino vazio</button>
     <div class="secao"><h2>As minhas rotinas</h2><a class="btn lig" href="#rotinas">Gerir</a></div>
-    ${S.rotinas.length ? `<div class="grelha">${S.rotinas.map(cartaoRotina).join('')}</div>` : semRotinas()}
+    ${S.rotinas.length ? `<div class="lista-rot">${S.rotinas.map(cartaoRotina).join('')}</div>` : semRotinas()}
     ${ult ? `<div class="secao"><h2>Último treino</h2><a class="btn lig" href="#historico">Ver todos</a></div>${cartaoTreino(ult)}` : ''}
 `;
 }
@@ -454,8 +454,10 @@ function semRotinas() {
     <div class="linha-btn"><a class="btn pri" href="#rotina/nova">Criar rotina</a><button class="btn" data-a="exemplos">Usar 4 rotinas de exemplo</button></div></div>`;
 }
 function cartaoRotina(r) {
-  return `<div class="cartao"><h3>${esc(r.nome)}</h3><p class="lista-ex">${esc(r.exercicios.map(e => ex(e.exId).nome).join(', ') || 'Sem exercícios')}</p>
-    <div class="linha-btn"><button class="btn pri" data-a="comecarRot" data-id="${esc(r.id)}">Começar</button><a class="btn lig" href="#rotina/${esc(r.id)}">Editar</a></div></div>`;
+  const n = r.exercicios.length, grupos = [...new Set(r.exercicios.map(e => ex(e.exId).grupo).filter(Boolean))];
+  const meta = n ? `${n} ${n === 1 ? 'exercício' : 'exercícios'}${grupos.length ? ' · ' + grupos.slice(0, 3).join(', ') + (grupos.length > 3 ? '…' : '') : ''}` : 'Sem exercícios';
+  return `<div class="rot-linha"><div class="info"><b>${esc(r.nome)}</b><span class="meta">${esc(meta)}</span></div>
+    <a class="btn lig" href="#rotina/${esc(r.id)}">Editar</a><button class="btn pri" data-a="comecarRot" data-id="${esc(r.id)}">Começar</button></div>`;
 }
 function estatTreino(t) {
   let v = 0, n = 0;
@@ -480,7 +482,7 @@ function avisoDisco() {
 }
 function vRotinas() {
   return avisoDisco() + `<div class="topo"><div><h1>Rotinas</h1><p>${S.rotinas.length} ${S.rotinas.length === 1 ? 'rotina' : 'rotinas'}, sem limite</p></div><a class="btn pri" href="#rotina/nova">Nova rotina</a></div>
-    ${S.rotinas.length ? `<div class="grelha">${S.rotinas.map(cartaoRotina).join('')}</div>` : semRotinas()}`;
+    ${S.rotinas.length ? `<div class="lista-rot">${S.rotinas.map(cartaoRotina).join('')}</div>` : semRotinas()}`;
 }
 function vRotina(id) {
   if (!rotEd || rotEd.id !== id && !(id === 'nova' && rotEd.nova)) {
