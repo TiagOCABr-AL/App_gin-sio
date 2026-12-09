@@ -1,6 +1,6 @@
 # Treinos
 
-Aplicação pessoal para registar treinos de ginásio em casa: rotinas sem limite, registo de séries (peso, repetições, tempo ou distância), histórico, recordes e gráficos de progresso.
+Aplicação pessoal para registar treinos de ginásio em casa: rotinas sem limite, supersets, registo de séries (peso, peso corporal com carga extra, repetições, tempo ou distância), histórico, recordes, gráficos de progresso e importação do histórico do Hevy.
 
 Corre num computador em casa (um portátil antigo com Ubuntu Server) e abre-se no telemóvel ou no computador pela Wi-Fi.
 

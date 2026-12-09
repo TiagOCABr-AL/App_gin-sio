@@ -30,9 +30,9 @@ ESTATICOS = AQUI / "static"
 PORTA = int(os.environ.get("TREINOS_PORTA", "8080"))
 DADOS = Path(os.environ.get("TREINOS_DADOS", AQUI / "dados")).resolve()
 SENHA = os.environ.get("TREINOS_SENHA", "")
-MAX_CORPO = 5 * 1024 * 1024
+MAX_CORPO = 25 * 1024 * 1024
 COLECOES = {"rotinas", "treinos", "exercicios"}
-PUBLICOS = {"/entrar.html", "/estilo.css", "/icone.svg", "/icone-180.png", "/icone-192.png", "/icone-512.png", "/manifest.webmanifest"}
+PUBLICOS = {"/entrar.html", "/estilo.css", "/icone.svg", "/icone-180.png", "/icone-192.png", "/icone-512.png", "/manifest.webmanifest", "/sw.js"}
 ID_VALIDO = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 DADOS.mkdir(parents=True, exist_ok=True)

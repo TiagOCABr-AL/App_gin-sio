@@ -15,8 +15,9 @@ const fDataAno = new Intl.DateTimeFormat('pt-PT', { day: 'numeric', month: 'shor
 const fMes = new Intl.DateTimeFormat('pt-PT', { month: 'long', year: 'numeric' });
 const fHora = new Intl.DateTimeFormat('pt-PT', { hour: '2-digit', minute: '2-digit' });
 const DESCANSOS = [0, 30, 45, 60, 75, 90, 120, 150, 180, 240, 300];
-const COLS = { kg: [['kg', 'kg'], ['reps', 'Reps']], reps: [['reps', 'Reps']], tempo: [['seg', 'Seg']], dist: [['km', 'km'], ['min', 'Min']] };
-const TIPOS = { kg: 'Peso e repetições', reps: 'Só repetições', tempo: 'Tempo', dist: 'Distância e tempo' };
+const COLS = { kg: [['kg', 'kg'], ['reps', 'Reps']], pc: [['kg', '+kg'], ['reps', 'Reps']], reps: [['reps', 'Reps']], tempo: [['seg', 'Seg']], dist: [['km', 'km'], ['min', 'Min']] };
+const TIPOS = { kg: 'Peso e repetições', pc: 'Peso corporal (+kg opcional)', reps: 'Só repetições', tempo: 'Tempo', dist: 'Distância e tempo' };
+const OPCIONAL = { pc: ['kg'] }; // campos que podem ficar vazios
 const NOME_SERIE = { N: 'Normal', A: 'Aquecimento', F: 'Até à falha', D: 'Drop set' };
 const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
@@ -83,9 +84,9 @@ function ultimo(exId, antesDe = Infinity, semId) {
   }
   return null;
 }
-function vol(tipo, s) { return tipo === 'kg' ? (s.kg || 0) * (s.reps || 0) : 0; }
+function vol(tipo, s) { return tipo === 'kg' || tipo === 'pc' ? (s.kg || 0) * (s.reps || 0) : 0; }
 function e1rm(s) { return s.kg && s.reps ? (s.reps === 1 ? s.kg : s.kg * (1 + s.reps / 30)) : 0; }
-function principal(tipo, s) { return tipo === 'kg' ? e1rm(s) : tipo === 'reps' ? (s.reps || 0) : tipo === 'tempo' ? (s.seg || 0) : (s.km || 0); }
+function principal(tipo, s) { return tipo === 'kg' ? e1rm(s) : tipo === 'pc' ? (s.kg || 0) * 1000 + (s.reps || 0) : tipo === 'reps' ? (s.reps || 0) : tipo === 'tempo' ? (s.seg || 0) : (s.km || 0); }
 function melhorAntes(exId, tipo, antesDe, semId) {
   let m = 0;
   for (const t of S.treinos) {
@@ -112,8 +113,29 @@ function textoSerie(tipo, s) {
   if (!s) return '';
   if (tipo === 'kg') return s.kg != null || s.reps != null ? `${fmtKg(s.kg ?? 0)} kg × ${s.reps ?? 0}` : '';
   if (tipo === 'reps') return s.reps != null ? `${s.reps} reps` : '';
+  if (tipo === 'pc') return s.reps != null ? `${s.reps} reps${s.kg ? ` +${fmtKg(s.kg)} kg` : ''}` : '';
   if (tipo === 'tempo') return s.seg != null ? `${s.seg} s` : '';
   return s.km != null || s.min != null ? `${fmtN(s.km ?? 0)} km · ${fmtN(s.min ?? 0)} min` : '';
+}
+// ---------- supersets ----------
+// Exercícios seguidos com o mesmo valor em "ss" formam um superset.
+function normalizarSS(lista) {
+  const orig = lista.map(e => e.ss || null);
+  for (let i = 0; i < lista.length;) {
+    if (!orig[i]) { lista[i].ss = null; i++; continue; }
+    let j = i; while (j + 1 < lista.length && orig[j + 1] === orig[i]) j++;
+    const id = j > i ? 's' + uid() : null;
+    for (let k = i; k <= j; k++) lista[k].ss = id;
+    i = j + 1;
+  }
+}
+function letrasSS(lista) { const m = new Map(); for (const e of lista) if (e.ss && !m.has(e.ss)) m.set(e.ss, String.fromCharCode(65 + m.size % 26)); return m; }
+const ligadoAoSeguinte = (lista, i) => !!lista[i].ss && lista[i + 1]?.ss === lista[i].ss;
+function alternarSS(lista, i) {
+  if (!lista[i + 1]) return;
+  if (ligadoAoSeguinte(lista, i)) { const velho = lista[i].ss, novo = 's' + uid(); for (let k = i + 1; k < lista.length && lista[k].ss === velho; k++) lista[k].ss = novo; }
+  else { const id = lista[i].ss || 's' + uid(), velho = lista[i + 1].ss; for (let k = i + 1; k < lista.length && (k === i + 1 || (velho && lista[k].ss === velho)); k++) lista[k].ss = id; lista[i].ss = id; }
+  normalizarSS(lista);
 }
 function primeiroNum(t) { const m = String(t ?? '').match(/\d+([.,]\d+)?/); return m ? num(m[0]) : null; }
 
@@ -122,7 +144,7 @@ function novoExTreino(exId, alvo) {
   const prev = ultimo(exId);
   const n = alvo?.series || prev?.series.length || 3;
   const series = Array.from({ length: n }, (_, j) => ({ tipo: prev?.series[j]?.tipo === 'A' ? 'A' : 'N', feito: false }));
-  return { exId, nota: '', descanso: alvo?.descanso ?? prev?.descanso ?? 90, alvo: alvo ? { reps: alvo.reps || '', kg: alvo.kg ?? null } : null, series };
+  return { exId, nota: '', ss: alvo?.ss || null, descanso: alvo?.descanso ?? prev?.descanso ?? 90, alvo: alvo ? { reps: alvo.reps || '', kg: alvo.kg ?? null } : null, series };
 }
 async function comecar(modelo) {
   if (S.ativo && !await confirmar('Já tens um treino em curso. Queres descartá-lo e começar outro?', 'Descartar e começar')) return;
@@ -151,12 +173,12 @@ function placeholder(e, j, campo) {
 function htmlEditor() {
   const t = T(), recs = recordes(t);
   const cab = edicao
-    ? `<div class="cabeca-treino"><input class="nome" data-c="nome" value="${esc(t.nome)}" aria-label="Nome do treino"><button class="btn lig" data-a="cancelarEd">Cancelar</button><button class="btn ok" data-a="guardarEd">Guardar</button></div>
+    ? `<div class="cabeca-treino"><input class="nome" data-c="nome" value="${esc(t.nome)}" aria-label="Nome do treino"><button class="btn lig" data-a="cancelarEd">Cancelar</button><button class="btn pri" data-a="guardarEd">Guardar</button></div>
        <div class="linha-btn" style="margin-bottom:14px"><label class="rotulo" style="margin:0">Início<input class="entrada" type="datetime-local" data-c="inicio" value="${esc(dtLocal(t.inicio))}"></label><label class="rotulo" style="margin:0">Duração (min)<input class="entrada" inputmode="numeric" data-c="duracao" value="${Math.round((t.fim - t.inicio) / 60000)}"></label></div>`
-    : `<div class="cabeca-treino"><input class="nome" data-c="nome" value="${esc(t.nome)}" aria-label="Nome do treino"><span class="relogio" id="relogio">${fmtRelogio(Date.now() - t.inicio)}</span><button class="btn ok" data-a="terminar">Terminar</button></div>`;
+    : `<div class="cabeca-treino"><input class="nome" data-c="nome" value="${esc(t.nome)}" aria-label="Nome do treino"><span class="relogio" id="relogio">${fmtRelogio(Date.now() - t.inicio)}</span><button class="btn pri" data-a="terminar">Terminar</button></div>`;
   return cab + `<div class="resumo-vivo" id="resumo">${htmlResumo(t)}</div>` +
     (t.exercicios.length ? '' : '<p class="vazio">Ainda não há exercícios neste treino.</p>') +
-    t.exercicios.map((e, i) => htmlEx(e, i, recs.get(i))).join('') +
+    (() => { const L = letrasSS(t.exercicios); return t.exercicios.map((e, i) => htmlEx(e, i, recs.get(i), L.get(e.ss))).join(''); })() +
     `<div class="menu-op"><button class="btn pri larga" data-a="addEx">Adicionar exercício</button>
      ${edicao ? '' : '<button class="btn lig perigo larga" data-a="descartar">Descartar treino</button>'}</div>`;
 }
@@ -165,7 +187,7 @@ function htmlResumo(t) {
   for (const e of t.exercicios) { const tp = ex(e.exId).tipo; for (const s of e.series) if (s.feito) { n++; if (s.tipo !== 'A') v += vol(tp, s); } }
   return `<div><b>${fmtKg(v)}</b>kg de volume</div><div><b>${n}</b>séries feitas</div><div><b>${t.exercicios.length}</b>exercícios</div>`;
 }
-function htmlEx(e, i, rec) {
+function htmlEx(e, i, rec, letra) {
   const x = ex(e.exId), cols = COLS[x.tipo] || COLS.kg;
   const prev = ultimo(e.exId, edicao ? edicao.inicio : Infinity, T().id);
   let n = 0;
@@ -179,12 +201,18 @@ function htmlEx(e, i, rec) {
       <td><button class="marcar" data-a="feito" aria-label="Marcar série como feita">${CHECK}</button></td></tr>`;
   }).join('');
   const alvo = e.alvo && (e.alvo.reps || e.alvo.kg) ? ` · objetivo ${esc(e.alvo.reps || '')}${e.alvo.kg ? ' a ' + fmtKg(e.alvo.kg) + ' kg' : ''}` : '';
-  return `<section class="ex" data-i="${i}">
-    <div class="ex-cab"><div class="tit"><h3 data-a="verEx">${esc(x.nome)}</h3><span class="meta">Descanso ${fmtDesc(e.descanso)}${alvo}</span></div>
+  const lista = T().exercicios, liga = ligadoAoSeguinte(lista, i), ligaAnt = i > 0 && ligadoAoSeguinte(lista, i - 1);
+  return `<section class="ex${letra ? ' ss' : ''}${liga ? ' ss-liga' : ''}${ligaAnt ? ' ss-ant' : ''}" data-i="${i}">
+    <div class="ex-cab"><div class="tit">${letra ? `<span class="ss-et">Superset ${letra}</span>` : ''}<h3 data-a="verEx">${esc(x.nome)}</h3><span class="meta">${liga ? 'Sem descanso: segue para o próximo' : 'Descanso ' + fmtDesc(e.descanso)}${alvo}</span></div>
     <button class="btn lig" data-a="menuEx" aria-label="Opções do exercício">•••</button></div>
     <textarea class="ex-nota" rows="1" data-c="nota" placeholder="Notas do exercício">${esc(e.nota)}</textarea>
     <table class="series"><thead><tr><th>Série</th><th>Anterior</th>${cols.map(c => `<th>${c[1]}</th>`).join('')}<th></th></tr></thead><tbody>${linhas}</tbody></table>
     <button class="btn lig larga" data-a="addSerie">+ Adicionar série</button></section>`;
+}
+function irPara(i) {
+  const el = document.querySelector(`.ex[data-i="${i}"]`); if (!el) return;
+  const linha = el.querySelector('tr:not(.feito)') || el;
+  linha.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
 }
 function dtLocal(ms) { const d = new Date(ms); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); }
 
@@ -217,7 +245,15 @@ $('#descanso').addEventListener('click', ev => {
   if (!d) return pararDescanso();
   desc.fim += d * 1000; desc.total = Math.max(desc.total + d, 1); tickDescanso();
 });
-setInterval(() => { const r = $('#relogio'); if (r && S.ativo && !edicao) r.textContent = fmtRelogio(Date.now() - S.ativo.inicio); }, 1000);
+setInterval(() => { for (const r of [$('#relogio'), $('#relogio2')]) if (r && S.ativo && !edicao) r.textContent = fmtRelogio(Date.now() - S.ativo.inicio); }, 1000);
+// manter o ecrã ligado durante o treino (só funciona em sites seguros ou com a app instalada pelo truque do Chrome)
+let trinco = null;
+async function manterEcra() {
+  try {
+    if (S.ativo && !trinco && 'wakeLock' in navigator && document.visibilityState === 'visible') { trinco = await navigator.wakeLock.request('screen'); trinco.addEventListener('release', () => { trinco = null; }); }
+    else if (!S.ativo && trinco) { await trinco.release(); trinco = null; }
+  } catch { trinco = null; }
+}
 
 // ---------- modal ----------
 let fecharModal = null;
@@ -311,7 +347,35 @@ function vTreino() {
     <button class="btn pri larga" data-a="vazio">Começar treino vazio</button>
     <div class="secao"><h2>As minhas rotinas</h2><a class="btn lig" href="#rotinas">Gerir</a></div>
     ${S.rotinas.length ? `<div class="grelha">${S.rotinas.map(cartaoRotina).join('')}</div>` : semRotinas()}
-    ${ult ? `<div class="secao"><h2>Último treino</h2><a class="btn lig" href="#historico">Ver todos</a></div>${cartaoTreino(ult)}` : ''}`;
+    ${ult ? `<div class="secao"><h2>Último treino</h2><a class="btn lig" href="#historico">Ver todos</a></div>${cartaoTreino(ult)}` : ''}
+    ${cartaoInstalar()}`;
+}
+
+// ---------- instalar como aplicação ----------
+let pedidoInstalar = null;
+const instalada = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches || navigator.standalone === true;
+function lerLocal(k) { try { return localStorage.getItem(k); } catch { return null; } }
+function gravarLocal(k, v) { try { localStorage.setItem(k, v); } catch { } }
+window.addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); pedidoInstalar = ev; if (location.hash === '' || location.hash === '#treino') render(); });
+window.addEventListener('appinstalled', () => { pedidoInstalar = null; aviso('Aplicação instalada'); render(); });
+if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});
+function cartaoInstalar() {
+  if (instalada() || lerLocal('instalar-oculto')) return '';
+  return `<div class="cartao instalar"><h3>Instalar no telemóvel e no computador</h3><p class="meta">Abre a aplicação numa janela própria, com ícone, sem a barra do browser.</p>
+    <div class="linha-btn">${pedidoInstalar ? '<button class="btn pri" data-a="instalar">Instalar agora</button>' : '<button class="btn pri" data-a="ajudaInstalar">Como instalar</button>'}<button class="btn lig" data-a="ocultarInstalar">Não mostrar mais</button></div></div>`;
+}
+function ajudaInstalar() {
+  const origem = location.origin, seguro = window.isSecureContext;
+  return modal(`<button class="btn lig fechar" data-r="x">Fechar</button><h2>Como instalar</h2>
+    ${seguro ? '' : `<p>Os browsers só instalam aplicações de sites seguros (HTTPS). Como esta aplicação corre no teu portátil, em <b>${esc(origem)}</b>, há duas formas de a ter como app.</p>`}
+    <h3>No computador (Chrome ou Edge)</h3>
+    <ol><li>Abre ${esc(origem)} no Chrome.</li><li>Menu <b>⋮</b> → <b>Transmitir, guardar e partilhar</b> → <b>Criar atalho…</b></li><li>Marca <b>Abrir como janela</b> e carrega em <b>Criar</b>.</li></ol>
+    <p class="meta">Fica com um ícone no ambiente de trabalho e no menu Iniciar, e abre numa janela só dela. No Edge: menu <b>…</b> → <b>Mais ferramentas</b> → <b>Afixar na barra de tarefas</b>.</p>
+    <h3>No telemóvel Android (Chrome)</h3>
+    <p>Para aparecer a opção <b>Instalar</b> (e não só "Criar atalho"), diz ao Chrome que o teu servidor de casa é de confiança:</p>
+    <ol><li>Na barra de endereço escreve <b>chrome://flags</b>.</li><li>Procura <b>Insecure origins treated as secure</b>.</li><li>Na caixa de texto escreve <b>${esc(origem)}</b> e muda para <b>Enabled</b>.</li><li>Toca em <b>Relaunch</b>.</li><li>Volta à aplicação → <b>⋮</b> → <b>Instalar app</b>.</li></ol>
+    <p class="meta">Isto só afeta este endereço. O mesmo truque funciona no Chrome do computador, se preferires a instalação completa. No iPhone: Safari → partilhar → <b>Adicionar ao ecrã principal</b>.</p>`,
+    (c, f) => c.addEventListener('click', ev => { if (ev.target.closest('[data-r]')) f(null); }));
 }
 function semRotinas() {
   return `<div class="cartao"><p style="margin-top:0">Ainda não tens rotinas. Uma rotina é um plano de treino que repetes, por exemplo "Pernas" ou "Superior".</p>
@@ -334,7 +398,7 @@ function cartaoTreino(t) {
 }
 
 function vRotinas() {
-  return `<div class="topo"><div><h1>Rotinas</h1><p>${S.rotinas.length} ${S.rotinas.length === 1 ? 'rotina' : 'rotinas'}, sem limite.</p></div><a class="btn pri" href="#rotina/nova">Nova rotina</a></div>
+  return `<div class="topo"><div><h1>Rotinas</h1><p>${S.rotinas.length} ${S.rotinas.length === 1 ? 'rotina' : 'rotinas'}, sem limite</p></div><a class="btn pri" href="#rotina/nova">Nova rotina</a></div>
     ${S.rotinas.length ? `<div class="grelha">${S.rotinas.map(cartaoRotina).join('')}</div>` : semRotinas()}`;
 }
 function vRotina(id) {
@@ -347,12 +411,13 @@ function vRotina(id) {
     <label class="rotulo" for="r-n">Nome</label><input class="entrada" id="r-n" data-r="nome" value="${esc(r.nome)}" placeholder="Ex.: Pernas e glúteos" maxlength="60">
     <label class="rotulo" for="r-o">Notas</label><input class="entrada" id="r-o" data-r="notas" value="${esc(r.notas)}" placeholder="Opcional">
     <div class="secao"><h2>Exercícios</h2></div>
-    ${r.exercicios.map((e, i) => `<div class="rot-ex" data-i="${i}"><div><b>${esc(ex(e.exId).nome)}</b><div class="meta">${esc(ex(e.exId).grupo)}</div></div>
+    ${(() => { const L = letrasSS(r.exercicios); return r.exercicios.map((e, i) => `<div class="rot-ex${e.ss ? ' ss' : ''}" data-i="${i}"><div>${e.ss ? `<span class="ss-et">Superset ${L.get(e.ss)}</span>` : ''}<b>${esc(ex(e.exId).nome)}</b><div class="meta">${esc(ex(e.exId).grupo)}</div></div>
       <div class="linha-btn"><button class="btn lig" data-a="rotMover" data-d="-1" aria-label="Subir" ${i ? '' : 'disabled'}>↑</button><button class="btn lig" data-a="rotMover" data-d="1" aria-label="Descer" ${i < r.exercicios.length - 1 ? '' : 'disabled'}>↓</button><button class="btn lig perigo" data-a="rotRemover" aria-label="Remover">×</button></div>
+      ${i < r.exercicios.length - 1 ? `<button class="btn lig ss-btn" data-a="rotSS">${ligadoAoSeguinte(r.exercicios, i) ? 'Separar do seguinte' : '+ Superset com o seguinte'}</button>` : ''}
       <div class="camp"><label>Séries<input class="campo" data-re="series" inputmode="numeric" value="${e.series ?? 3}"></label>
       <label>${ex(e.exId).tipo === 'tempo' ? 'Segundos' : 'Reps'}<input class="campo" data-re="reps" value="${esc(e.reps ?? '')}" placeholder="8-12"></label>
-      ${ex(e.exId).tipo === 'kg' ? `<label>kg<input class="campo" data-re="kg" inputmode="decimal" value="${e.kg != null ? esc(fmtN(e.kg)) : ''}"></label>` : ''}
-      <label>Descanso<select class="campo" data-re="descanso" style="max-width:110px">${DESCANSOS.map(d => `<option value="${d}" ${d === (e.descanso ?? 90) ? 'selected' : ''}>${d ? fmtDesc(d) : 'nenhum'}</option>`).join('')}</select></label></div></div>`).join('') || '<p class="vazio">Sem exercícios.</p>'}
+      ${['kg', 'pc'].includes(ex(e.exId).tipo) ? `<label>${ex(e.exId).tipo === 'pc' ? '+kg' : 'kg'}<input class="campo" data-re="kg" inputmode="decimal" value="${e.kg != null ? esc(fmtN(e.kg)) : ''}"></label>` : ''}
+      <label>Descanso<select class="campo" data-re="descanso" style="max-width:110px">${DESCANSOS.map(d => `<option value="${d}" ${d === (e.descanso ?? 90) ? 'selected' : ''}>${d ? fmtDesc(d) : 'nenhum'}</option>`).join('')}</select></label></div></div>`).join(''); })() || '<p class="vazio">Sem exercícios.</p>'}
     <div class="menu-op" style="margin-top:14px"><button class="btn pri larga" data-a="rotAdd">Adicionar exercícios</button>
     ${r.nova ? '' : '<button class="btn larga" data-a="rotDuplicar">Duplicar rotina</button><button class="btn lig perigo larga" data-a="rotApagar">Apagar rotina</button>'}</div>`;
 }
@@ -369,17 +434,19 @@ function vHistorico() {
 }
 function htmlCopias() {
   return `<div class="secao"><h2>Cópias de segurança</h2></div><div class="cartao"><p class="meta" style="margin-top:0">O servidor já faz uma cópia todas as noites. Aqui podes descarregar uma cópia completa para guardares noutro sítio, ou repor uma cópia.</p>
-    <div class="linha-btn"><a class="btn" href="/api/exportar" download>Descarregar cópia</a><label class="btn">Repor cópia<input type="file" accept="application/json,.json" id="importar" hidden></label></div></div>`;
+    <div class="linha-btn"><a class="btn" href="/api/exportar" download>Descarregar cópia</a><label class="btn">Repor cópia<input type="file" accept="application/json,.json" id="importar" hidden></label></div></div>
+    <div class="secao"><h2>Importar do Hevy</h2></div><div class="cartao importar"><p class="meta" style="margin-top:0">No Hevy: Perfil → Definições → Exportar e importar dados → Exportar treinos. Escolhe aqui o ficheiro <b>workouts.csv</b>. Podes importar várias vezes: os treinos repetidos são atualizados, não duplicados.</p>
+    <label class="btn pri">Escolher ficheiro do Hevy<input type="file" accept=".csv,text/csv" id="importarHevy" hidden></label></div>`;
 }
 function vTreinoH(id) {
   const t = S.treinos.find(x => x.id === id);
   if (!t) return '<p class="vazio">Treino não encontrado.</p>';
   const { v, n } = estatTreino(t);
-  return `<div class="topo"><div><h1>${esc(t.nome)}</h1><p>${esc(fDataAno.format(t.inicio))}, ${esc(fHora.format(t.inicio))}</p></div><a class="btn lig" href="#historico">Voltar</a></div>
+  return `<a class="voltar" href="#historico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Histórico</a><div class="topo"><div><h1>${esc(t.nome)}</h1><p>${esc(fDataAno.format(t.inicio))}, ${esc(fHora.format(t.inicio))}</p></div></div>
     <div class="numeros"><div><b>${fmtDur(t.fim - t.inicio)}</b><span>duração</span></div><div><b>${fmtKg(v)}</b><span>kg de volume</span></div><div><b>${n}</b><span>séries</span></div>${t.prs ? `<div><b style="color:var(--verm)">${t.prs}</b><span>recordes</span></div>` : ''}</div>
     ${t.notas ? `<p>${esc(t.notas)}</p>` : ''}
-    ${t.exercicios.map(e => { const x = ex(e.exId); let k = 0; return `<div class="cartao"><h3><a href="#exercicio/${esc(x.id)}" style="color:inherit">${esc(x.nome)}</a></h3>${e.nota ? `<p class="meta">${esc(e.nota)}</p>` : ''}
-      <table class="det"><tbody>${e.series.map(s => `<tr><td style="width:48px">${s.tipo === 'N' ? ++k : s.tipo}</td><td>${esc(textoSerie(x.tipo, s))}</td><td class="n">${x.tipo === 'kg' && s.kg && s.reps ? '1RM ≈ ' + fmtKg(e1rm(s)) + ' kg' : ''}</td></tr>`).join('')}</tbody></table></div>`; }).join('')}
+    ${(() => { const L = letrasSS(t.exercicios); return t.exercicios.map(e => { const x = ex(e.exId); let k = 0; return `<div class="cartao${e.ss ? ' ss' : ''}">${e.ss ? `<span class="ss-et">Superset ${L.get(e.ss)}</span>` : ''}<h3><a href="#exercicio/${esc(x.id)}" style="color:inherit">${esc(x.nome)}</a></h3>${e.nota ? `<p class="meta">${esc(e.nota)}</p>` : ''}
+      <table class="det"><tbody>${e.series.map(s => `<tr><td style="width:48px">${s.tipo === 'N' ? ++k : s.tipo}</td><td>${esc(textoSerie(x.tipo, s))}</td><td class="n">${s.rpe ? 'RPE ' + esc(fmtN(s.rpe)) + ' · ' : ''}${x.tipo === 'kg' && s.kg && s.reps ? '1RM ≈ ' + fmtKg(e1rm(s)) + ' kg' : ''}</td></tr>`).join('')}</tbody></table></div>`; }).join(''); })()}
     <div class="menu-op"><button class="btn pri" data-a="repetir" data-id="${esc(t.id)}">Repetir este treino</button><button class="btn" data-a="editarT" data-id="${esc(t.id)}">Editar</button>
     <button class="btn" data-a="paraRotina" data-id="${esc(t.id)}">Guardar como rotina</button><button class="btn lig perigo" data-a="apagarT" data-id="${esc(t.id)}">Apagar treino</button></div>`;
 }
@@ -411,9 +478,10 @@ function vProgresso() {
     <div class="cartao"><div class="secao" style="margin:0"><h3>Últimas 12 semanas</h3></div>
       <div class="tabs">${[['n', 'Treinos'], ['v', 'Volume'], ['h', 'Horas']].map(([k, t]) => `<button class="${metSem === k ? 'on' : ''}" data-a="metSem" data-m="${k}">${t}</button>`).join('')}</div>
       <div class="semanas">${valores.map((v, i) => `<div class="col"><span class="v">${v ? fmtV(v) : ''}</span><div class="bar ${v ? '' : 'zero'}" style="height:${Math.max(2, 100 * v / max * .78)}%"></div><small>${new Date(semanas[i]).getDate()}/${new Date(semanas[i]).getMonth() + 1}</small></div>`).join('')}</div></div>
-    <div class="cartao"><h3>Séries por músculo, últimos 30 dias</h3>${gl.length ? gl.map(([g, n]) => `<div style="display:grid;grid-template-columns:7.5em 1fr 2.5em;gap:10px;align-items:center;margin-top:8px"><span>${esc(g)}</span><div style="height:12px;border-radius:6px;background:var(--azul);width:${100 * n / gmax}%"></div><b style="text-align:right">${n}</b></div>`).join('') : '<p class="vazio">Sem treinos nos últimos 30 dias.</p>'}</div>
+    <div class="cartao"><h3>Séries por músculo, últimos 30 dias</h3>${gl.length ? gl.map(([g, n]) => `<div class="musc"><span>${esc(g)}</span><div class="b" style="width:${100 * n / gmax}%"></div><span>${n}</span></div>`).join('') : '<p class="vazio">Sem treinos nos últimos 30 dias.</p>'}</div>
     <div class="secao"><h2>Por exercício</h2><a class="btn lig" href="#exercicios">Todos</a></div>
-    ${top.length ? `<ul class="esc-lista">${top.map(([id, n]) => { const x = ex(id); return `<li data-a="abrirEx" data-id="${esc(id)}"><span class="bolinha">${esc((x.grupo || '?').slice(0, 2))}</span><span class="info">${esc(x.nome)}<small>${n} ${n === 1 ? 'treino' : 'treinos'} · melhor: ${esc(melhorTexto(id))}</small></span></li>`; }).join('')}</ul>` : '<p class="vazio">Termina o primeiro treino para veres aqui a tua evolução.</p>'}`;
+    ${top.length ? `<ul class="esc-lista">${top.map(([id, n]) => { const x = ex(id); return `<li data-a="abrirEx" data-id="${esc(id)}"><span class="bolinha">${esc((x.grupo || '?').slice(0, 2))}</span><span class="info">${esc(x.nome)}<small>${n} ${n === 1 ? 'treino' : 'treinos'} · melhor: ${esc(melhorTexto(id))}</small></span></li>`; }).join('')}</ul>` : '<p class="vazio">Termina o primeiro treino para veres aqui a tua evolução.</p>'}
+    ${instalada() ? '' : '<div class="secao"><h2>Aplicação</h2></div><button class="btn" data-a="instalar">Instalar no telemóvel ou no computador</button>'}`;
 }
 function melhorTexto(id) {
   const x = ex(id); let m = null, mv = 0;
@@ -425,7 +493,7 @@ let metEx = null;
 function vExercicio(id) {
   const x = ex(id);
   const sessoes = S.treinos.filter(t => t.exercicios.some(e => e.exId === id)).slice().reverse();
-  const mets = x.tipo === 'kg' ? [['kg', 'Peso máximo', 'kg'], ['1rm', '1RM estimado', 'kg'], ['vol', 'Volume', 'kg']] : x.tipo === 'reps' ? [['reps', 'Reps máximas', ''], ['tot', 'Total de reps', '']] : x.tipo === 'tempo' ? [['seg', 'Tempo máximo', 's']] : [['km', 'Distância', 'km'], ['ritmo', 'Ritmo', 'min/km']];
+  const mets = x.tipo === 'kg' ? [['kg', 'Peso máximo', 'kg'], ['1rm', '1RM estimado', 'kg'], ['vol', 'Volume', 'kg']] : x.tipo === 'pc' ? [['reps', 'Reps máximas', ''], ['tot', 'Total de reps', ''], ['kg', 'Carga extra', 'kg']] : x.tipo === 'reps' ? [['reps', 'Reps máximas', ''], ['tot', 'Total de reps', '']] : x.tipo === 'tempo' ? [['seg', 'Tempo máximo', 's']] : [['km', 'Distância', 'km'], ['ritmo', 'Ritmo', 'min/km']];
   if (!mets.some(m => m[0] === metEx)) metEx = mets[0][0];
   const val = (series) => {
     const ss = series.filter(s => s.tipo !== 'A');
@@ -441,10 +509,11 @@ function vExercicio(id) {
   const un = mets.find(m => m[0] === metEx)[2];
   const recs = x.tipo === 'kg'
     ? [['Peso máximo', melhorPor(id, s => s.kg || 0, s => fmtKg(s.kg) + ' kg × ' + s.reps)], ['1RM estimado', melhorPor(id, e1rm, s => fmtKg(e1rm(s)) + ' kg')], ['Melhor série', melhorPor(id, s => vol('kg', s), s => fmtKg(vol('kg', s)) + ' kg')]]
+    : x.tipo === 'pc' ? [['Mais repetições', melhorPor(id, s => s.reps || 0, s => textoSerie('pc', s))], ['Mais carga extra', melhorPor(id, s => (s.kg || 0) * 1000 + (s.reps || 0), s => s.kg ? textoSerie('pc', s) : 'sem carga')]]
     : [['Melhor marca', melhorPor(id, s => principal(x.tipo, s), s => textoSerie(x.tipo, s))]];
-  return `<div class="topo"><div><h1>${esc(x.nome)}</h1><p>${esc(x.grupo)} · ${esc(x.equip)} · ${esc(TIPOS[x.tipo])}</p></div>
-    <div class="linha-btn">${x.base || !S.exercicios.some(e => e.id === id) ? '' : `<button class="btn lig" data-a="editarEx" data-id="${esc(id)}">Editar</button><button class="btn lig perigo" data-a="apagarEx" data-id="${esc(id)}">Apagar</button>`}<button class="btn lig" data-a="voltar">Voltar</button></div></div>
-    ${sessoes.length ? `<div class="recs">${recs.map(([t, r]) => `<div><b>${esc(r?.txt || '—')}</b><span>${t}${r ? ' · ' + esc(fDataAno.format(r.quando)) : ''}</span></div>`).join('')}</div>
+  return `<button class="voltar" data-a="voltar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Voltar</button><div class="topo"><div><h1>${esc(x.nome)}</h1><p>${esc(x.grupo)} · ${esc(x.equip)} · ${esc(TIPOS[x.tipo])}</p></div>
+    <div class="linha-btn">${x.base || !S.exercicios.some(e => e.id === id) ? '' : `<button class="btn lig" data-a="editarEx" data-id="${esc(id)}">Editar</button><button class="btn lig perigo" data-a="apagarEx" data-id="${esc(id)}">Apagar</button>`}</div></div>
+    ${sessoes.length ? `<div class="recs">${recs.map(([t, r]) => `<div><b>${esc(r?.txt || '—')}</b><span>${t}</span>${r ? `<small>${esc(fDataAno.format(r.quando))}</small>` : ''}</div>`).join('')}</div>
     <div class="cartao"><div class="tabs">${mets.map(([k, t]) => `<button class="${metEx === k ? 'on' : ''}" data-a="metEx" data-m="${k}">${t}</button>`).join('')}</div>
     ${pontos.length > 1 ? `<div class="fig" id="graf" data-un="${esc(un)}"></div>` : '<p class="meta">O gráfico aparece a partir do segundo treino com este exercício.</p>'}</div>
     <div class="secao"><h2>Histórico</h2></div>
@@ -480,13 +549,15 @@ function desenharGrafico() {
     const X = v => m.l + (W - m.l - m.r) * (v - x0) / (x1 - x0 || 1), Y = v => m.t + (H - m.t - m.b) * (1 - (v - y0) / (y1 - y0));
     let g = '';
     for (let v = Math.ceil(y0 / passo) * passo; v <= y1; v += passo) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--linha)"/><text x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end">${esc(fmtN(v, 1))}</text>`;
-    const fd = new Intl.DateTimeFormat('pt-PT', { day: 'numeric', month: 'short' });
+    const fd = new Intl.DateTimeFormat('pt-PT', x1 - x0 > 300 * 864e5 ? { month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' });
     g += `<text x="${m.l}" y="${H - 8}">${esc(fd.format(x0))}</text><text x="${W - m.r}" y="${H - 8}" text-anchor="end">${esc(fd.format(x1))}</text>`;
     const linha = p.map((q, i) => `${i ? 'L' : 'M'}${X(q.x).toFixed(1)},${Y(q.y).toFixed(1)}`).join('');
-    g += `<path d="${linha}L${X(x1)},${H - m.b}L${X(x0)},${H - m.b}Z" fill="var(--azul)" opacity=".12"/><path d="${linha}" fill="none" stroke="var(--azul)" stroke-width="3" stroke-linejoin="round"/>`;
-    if (p.length <= 40) g += p.map(q => `<circle cx="${X(q.x)}" cy="${Y(q.y)}" r="4" fill="var(--azul)"/>`).join('');
+    g += `<path d="${linha}L${X(x1)},${H - m.b}L${X(x0)},${H - m.b}Z" fill="var(--azul)" opacity=".08"/><path d="${linha}" fill="none" stroke="var(--azul)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+    if (p.length <= 40) g += p.map(q => `<circle cx="${X(q.x)}" cy="${Y(q.y)}" r="3" fill="var(--sup)" stroke="var(--azul)" stroke-width="2"/>`).join('');
+    const top = p.reduce((a, q) => q.y >= a.y ? q : a, p[0]);
+    g += `<circle cx="${X(top.x)}" cy="${Y(top.y)}" r="5" fill="var(--verm)" stroke="var(--sup)" stroke-width="2"><title>Recorde</title></circle>`;
     const u = p[p.length - 1];
-    g += `<text x="${X(u.x) - 8}" y="${Y(u.y) - 10}" text-anchor="end" style="font-weight:700;fill:var(--ink);paint-order:stroke;stroke:var(--sup);stroke-width:4px">${esc(fmtN(u.y, 1))} ${esc(un)}</text>`;
+    g += `<text x="${X(u.x) - 8}" y="${Y(u.y) - 10}" text-anchor="end" style="font-weight:600;fill:var(--ink);font-variant-numeric:tabular-nums;paint-order:stroke;stroke:var(--sup);stroke-width:4px">${esc(fmtN(u.y, 1))} ${esc(un)}</text>`;
     el.innerHTML = `<svg role="img" aria-label="Evolução">${g}</svg>`;
   };
   desenha();
@@ -508,6 +579,95 @@ function listaEx() {
   return l.map(x => `<li data-a="abrirEx" data-id="${esc(x.id)}"><span class="bolinha">${esc(x.grupo.slice(0, 2))}</span><span class="info">${esc(x.nome)}<small>${esc(x.grupo)} · ${esc(x.equip)}${x.base ? '' : ' · criado por ti'}</small></span></li>`).join('') || '<li class="vazio">Nenhum exercício encontrado</li>';
 }
 
+// ---------- importar do Hevy ----------
+function lerCSV(txt) {
+  const linhas = []; let campo = '', linha = [], aspas = false;
+  for (let i = 0; i < txt.length; i++) {
+    const c = txt[i];
+    if (aspas) { if (c === '"') { if (txt[i + 1] === '"') { campo += '"'; i++; } else aspas = false; } else campo += c; }
+    else if (c === '"') aspas = true;
+    else if (c === ',') { linha.push(campo); campo = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && txt[i + 1] === '\n') i++; linha.push(campo); linhas.push(linha); linha = []; campo = ''; }
+    else campo += c;
+  }
+  if (campo || linha.length) { linha.push(campo); linhas.push(linha); }
+  const cab = (linhas.shift() || []).map(h => h.trim().replace(/^\uFEFF/, ''));
+  return linhas.filter(l => l.length > 1).map(l => Object.fromEntries(cab.map((h, k) => [h, l[k] ?? ''])));
+}
+const MESES = { jan: 0, feb: 1, fev: 1, mar: 2, apr: 3, abr: 3, may: 4, mai: 4, jun: 5, jul: 6, aug: 7, ago: 7, sep: 8, set: 8, oct: 9, out: 9, nov: 10, dec: 11, dez: 11 };
+function dataHevy(t) {
+  // aceita "Nov 26, 2026, 7:06 AM", "26 Nov 2026, 07:06" e datas ISO
+  let m = t.match(/([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4}),?\s+(\d{1,2}):(\d{2})\s*([AaPp][Mm])?/), d, mes, ano, h, mi, ap;
+  if (m) [, mes, d, ano, h, mi, ap] = m;
+  else if ((m = t.match(/(\d{1,2})\s+([A-Za-z]{3})[a-z]*\.?\s+(\d{4}),?\s+(\d{1,2}):(\d{2})\s*([AaPp][Mm])?/))) [, d, mes, ano, h, mi, ap] = m;
+  else { const iso = Date.parse(t); return Number.isNaN(iso) ? null : iso; }
+  const mm = MESES[mes.toLowerCase()]; if (mm == null) return null;
+  h = +h; if (ap) { ap = ap.toUpperCase(); if (ap === 'PM' && h < 12) h += 12; if (ap === 'AM' && h === 12) h = 0; }
+  return new Date(+ano, mm, +d, h, +mi).getTime();
+}
+function resumoHash(t) { let h = 5381; for (let i = 0; i < t.length; i++) h = (Math.imul(h, 33) ^ t.charCodeAt(i)) >>> 0; return h.toString(36); }
+const slug = t => t.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50);
+function converterHevy(linhas) {
+  const TS = { normal: 'N', warmup: 'A', failure: 'F', dropset: 'D' };
+  const treinos = new Map(), novos = new Map(); let ignoradas = 0;
+  for (const l of linhas) {
+    const ini = dataHevy(l.start_time || ''), titulo = (l.exercise_title || '').trim();
+    if (!ini || !titulo) { ignoradas++; continue; }
+    const chave = (l.title || '') + '|' + l.start_time;
+    let t = treinos.get(chave);
+    if (!t) { const fim = dataHevy(l.end_time || '') || ini + 36e5; t = { id: 'h' + resumoHash(chave), nome: (l.title || 'Treino').trim(), inicio: ini, fim: Math.max(fim, ini + 6e4), notas: l.description || '', importado: 'hevy', exercicios: [] }; treinos.set(chave, t); }
+    let exId = HEVY[titulo] ? 'b-' + HEVY[titulo] : null;
+    if (!exId) { exId = 'c-hevy-' + slug(titulo); if (!S.exercicios.some(e => e.id === exId) && !novos.has(exId)) novos.set(exId, { id: exId, nome: titulo, grupo: 'Outro', equip: 'Outro', tipo: 'kg', amostras: [] }); }
+    const ssId = l.superset_id !== '' && l.superset_id != null ? 'h' + l.superset_id : null;
+    let e = t.exercicios[t.exercicios.length - 1];
+    if (!e || e.titulo !== titulo || e.ss !== ssId) { e = { exId, nota: l.exercise_notes || '', descanso: 90, ss: ssId, series: [], titulo }; t.exercicios.push(e); }
+    const s = { tipo: TS[l.set_type] || 'N', feito: true };
+    const kg = num(l.weight_kg), reps = num(l.reps), km = num(l.distance_km), seg = num(l.duration_seconds), rpe = num(l.rpe);
+    if (kg) s.kg = kg;
+    if (reps != null) s.reps = reps;
+    if (km) { s.km = km; if (seg) s.min = Math.round(seg / 6) / 10; } else if (seg) s.seg = seg;
+    if (rpe) s.rpe = rpe;
+    e.series.push(s);
+    novos.get(exId)?.amostras.push(s);
+  }
+  for (const n of novos.values()) { const a = n.amostras; n.tipo = a.some(s => s.km) ? 'dist' : a.some(s => s.seg && !s.reps) ? 'tempo' : a.every(s => s.kg) ? 'kg' : 'pc'; delete n.amostras; }
+  const lista = [...treinos.values()];
+  for (const t of lista) { for (const e of t.exercicios) delete e.titulo; normalizarSS(t.exercicios); }
+  return { treinos: lista, novos: [...novos.values()], ignoradas };
+}
+async function importarHevy(ficheiro) {
+  let r;
+  try { r = converterHevy(lerCSV(await ficheiro.text())); } catch (e) { return aviso('Não consegui ler o ficheiro: ' + e.message); }
+  if (!r.treinos.length) return aviso('Não encontrei treinos neste ficheiro. Confirma que é o workouts.csv do Hevy.');
+  const ids = new Set(S.treinos.map(t => t.id)), repetidos = r.treinos.filter(t => ids.has(t.id)).length;
+  const datas = r.treinos.map(t => t.inicio), ini = Math.min(...datas), fim = Math.max(...datas);
+  const nEx = new Set(r.treinos.flatMap(t => t.exercicios.map(e => e.exId))).size;
+  const porNome = new Map(), nomesRot = new Set(S.rotinas.map(x => x.nome));
+  for (const t of r.treinos.slice().sort((a, b) => b.inicio - a.inicio)) if (t.inicio > fim - 60 * 864e5 && !porNome.has(t.nome) && !nomesRot.has(t.nome)) porNome.set(t.nome, t);
+  const sug = [...porNome.values()];
+  const esc2 = l => l.map(x => esc(x)).join(', ');
+  const ok = await modal(`<h2>Importar do Hevy</h2>
+    <div class="numeros"><div><b>${r.treinos.length}</b><span>treinos</span></div><div><b>${nEx}</b><span>exercícios</span></div><div><b>${r.treinos.reduce((a, t) => a + t.exercicios.reduce((b, e) => b + e.series.length, 0), 0)}</b><span>séries</span></div></div>
+    <p>De ${esc(fDataAno.format(ini))} a ${esc(fDataAno.format(fim))}.${repetidos ? ` ${repetidos} destes treinos já tinham sido importados e vão ser atualizados, sem duplicar.` : ''}</p>
+    <p class="meta">${r.novos.length ? `${r.novos.length} exercícios não estão na biblioteca e vão ser criados com o nome do Hevy: ${esc2(r.novos.map(n => n.nome))}. Depois podes editá-los em Exercícios.` : 'Todos os exercícios foram reconhecidos e associados aos da biblioteca.'} Elevações e flexões com peso ficam como exercícios separados das versões sem peso.${r.ignoradas ? ` ${r.ignoradas} linhas sem data ou exercício foram ignoradas.` : ''}</p>
+    ${sug.length ? `<p class="rotulo">Criar rotinas a partir dos treinos dos últimos 60 dias</p>${sug.map((t, k) => `<label class="opcao"><input type="checkbox" data-k="${k}" checked> ${esc(t.nome)} <span class="meta">(${t.exercicios.length} exercícios)</span></label>`).join('')}` : ''}
+    <div class="linha-btn" style="justify-content:flex-end;margin-top:18px"><button class="btn lig" data-r="0">Cancelar</button><button class="btn pri" data-r="1">Importar</button></div>`,
+    (c, f) => c.addEventListener('click', ev => { const b = ev.target.closest('[data-r]'); if (b) f(b.dataset.r === '1' ? [...c.querySelectorAll('input[data-k]:checked')].map(i => sug[+i.dataset.k]) : null); }));
+  if (!ok) return;
+  aviso('A importar…');
+  // juntar ao que já existe para calcular os recordes de cada treino pela ordem certa
+  S.exercicios = S.exercicios.concat(r.novos); mapaEx = null;
+  const novosIds = new Set(r.treinos.map(t => t.id));
+  S.treinos = S.treinos.filter(t => !novosIds.has(t.id)).concat(r.treinos).sort((a, b) => b.inicio - a.inicio);
+  for (const t of r.treinos) t.prs = recordes(t).size;
+  const rotinas = ok.map((t, k) => ({ id: uid(), nome: t.nome, notas: 'Criada a partir do Hevy.', ordem: S.rotinas.length + k,
+    exercicios: t.exercicios.map(e => { const ns = e.series.filter(s => s.tipo !== 'A'), u = e.series.find(s => s.tipo === 'N') || ns[0] || e.series[0]; return { exId: e.exId, series: ns.length || e.series.length, reps: String(u.reps ?? u.seg ?? ''), kg: ex(e.exId).tipo === 'kg' ? (u.kg ?? null) : null, descanso: 90, ss: e.ss || null }; }) }));
+  try { await guardar('POST', 'importar', { formato: 'treinos-v1', exercicios: r.novos, treinos: r.treinos, rotinas }); }
+  catch { await carregar().catch(() => {}); render(); return; }
+  await carregar(); render();
+  aviso(`Importados ${r.treinos.length} treinos${rotinas.length ? ` e ${rotinas.length} rotinas` : ''}.`);
+}
+
 // ---------- navegação ----------
 const SECAO = { treino: 'treino', rotinas: 'rotinas', rotina: 'rotinas', historico: 'historico', treinoH: 'historico', progresso: 'progresso', exercicios: 'exercicios', exercicio: 'exercicios' };
 function render() {
@@ -516,8 +676,10 @@ function render() {
   document.querySelectorAll('.nav a').forEach(a => a.classList.toggle('on', a.dataset.v === (SECAO[v] || 'treino')));
   if (v !== 'rotina') rotEd = null;
   const html = { treino: vTreino, rotinas: vRotinas, rotina: () => vRotina(id), historico: vHistorico, treinoH: () => vTreinoH(id), progresso: vProgresso, exercicios: vExercicios, exercicio: () => vExercicio(id) }[v] || vTreino;
-  vista.innerHTML = html();
+  const faixa = S.ativo && !edicao && v !== 'treino' ? `<a class="em-curso" href="#treino"><span>Treino em curso: <b>${esc(S.ativo.nome)}</b></span><span class="relogio" id="relogio2">${fmtRelogio(Date.now() - S.ativo.inicio)}</span></a>` : '';
+  vista.innerHTML = faixa + html();
   if (v === 'exercicio') desenharGrafico();
+  manterEcra();
   document.title = (S.ativo && !edicao ? '● ' : '') + 'Treinos';
 }
 let ultimoHash = location.hash;
@@ -531,6 +693,9 @@ window.addEventListener('hashchange', () => {
 // ---------- ações ----------
 const A = {
   vazio: () => comecar(null),
+  async instalar() { if (!pedidoInstalar) return ajudaInstalar(); pedidoInstalar.prompt(); const r = await pedidoInstalar.userChoice.catch(() => null); pedidoInstalar = null; if (r?.outcome !== 'accepted') render(); },
+  ajudaInstalar: () => ajudaInstalar(),
+  ocultarInstalar: () => { gravarLocal('instalar-oculto', '1'); aviso('Podes ver as instruções em Progresso, no fim da página'); render(); },
   comecarRot: el => { const r = S.rotinas.find(x => x.id === el.dataset.id); if (r) comecar({ nome: r.nome, rotinaId: r.id, exercicios: r.exercicios }); },
   exemplos: async () => {
     const base = S.rotinas.length;
@@ -548,7 +713,9 @@ const A = {
   },
   addSerie(el) {
     const e = T().exercicios[el.closest('[data-i]').dataset.i];
-    e.series.push({ tipo: 'N', feito: false });
+    const u = e.series[e.series.length - 1], nova = { tipo: 'N', feito: false };
+    if (u) for (const [f] of COLS[ex(e.exId).tipo] || COLS.kg) if (u[f] != null) nova[f] = u[f];
+    e.series.push(nova);
     mudou(); render();
   },
   async tipoSerie(el) {
@@ -568,22 +735,36 @@ const A = {
     const e = T().exercicios[el.closest('[data-i]').dataset.i], j = +el.closest('[data-s]').dataset.s, s = e.series[j];
     if (!s.feito) {
       for (const [f] of COLS[ex(e.exId).tipo] || COLS.kg) if (s[f] == null) { const p = placeholder(e, j, f); if (p != null) s[f] = p; }
-      const faltam = (COLS[ex(e.exId).tipo] || COLS.kg).filter(([f]) => s[f] == null);
+      const faltam = (COLS[ex(e.exId).tipo] || COLS.kg).filter(([f]) => s[f] == null && !(OPCIONAL[ex(e.exId).tipo] || []).includes(f));
       if (faltam.length) return aviso('Preenche ' + faltam.map(c => c[1]).join(' e ') + ' antes de marcar');
       s.feito = true;
-      if (!edicao) iniciarDescanso(e.descanso);
+      const lista = T().exercicios, i = lista.indexOf(e);
+      if (!edicao) {
+        if (ligadoAoSeguinte(lista, i)) { mudou(); render(); return irPara(i + 1); }
+        iniciarDescanso(e.descanso);
+        let g = i; while (g > 0 && ligadoAoSeguinte(lista, g - 1)) g--;
+        if (g < i && lista[g].series.some(x => !x.feito)) { mudou(); render(); return irPara(g); }
+      }
     } else s.feito = false;
     mudou(); render();
   },
   async menuEx(el) {
     const i = +el.closest('[data-i]').dataset.i, t = T(), e = t.exercicios[i];
-    const r = await opcoes(ex(e.exId).nome, [['desc', 'Tempo de descanso: ' + fmtDesc(e.descanso)], ['sub', 'Subir'], ['desce', 'Descer'], ['troca', 'Trocar exercício'], ['del', 'Remover exercício', 'perigo']]);
+    const ops = [['desc', 'Tempo de descanso: ' + fmtDesc(e.descanso)]];
+    if (t.exercicios[i + 1]) ops.push(['ss', ligadoAoSeguinte(t.exercicios, i) ? 'Separar do exercício seguinte' : 'Fazer superset com o seguinte']);
+    if (e.ss) ops.push(['semss', 'Tirar do superset']);
+    ops.push(['hist', 'Ver histórico e progresso'], ['sub', 'Subir'], ['desce', 'Descer'], ['troca', 'Trocar exercício'], ['del', 'Remover exercício', 'perigo']);
+    const r = await opcoes(ex(e.exId).nome, ops);
     if (r === 'desc') { const d = await opcoes('Descanso', DESCANSOS.map(d => [String(d), d ? fmtDesc(d) : 'Sem descanso'])); if (d != null) e.descanso = +d; }
     else if (r === 'sub' && i > 0) t.exercicios.splice(i - 1, 0, t.exercicios.splice(i, 1)[0]);
     else if (r === 'desce' && i < t.exercicios.length - 1) t.exercicios.splice(i + 1, 0, t.exercicios.splice(i, 1)[0]);
-    else if (r === 'troca') { const ids = await escolher(false); if (ids?.[0]) { const n = novoExTreino(ids[0]); n.series = e.series.map(s => ({ tipo: s.tipo, feito: false })); t.exercicios[i] = n; } }
+    else if (r === 'troca') { const ids = await escolher(false); if (ids?.[0]) { const n = novoExTreino(ids[0]); n.series = e.series.map(s => ({ tipo: s.tipo, feito: false })); n.ss = e.ss; t.exercicios[i] = n; } }
     else if (r === 'del') t.exercicios.splice(i, 1);
+    else if (r === 'ss') alternarSS(t.exercicios, i);
+    else if (r === 'semss') { e.ss = null; }
+    else if (r === 'hist') return A.verEx(el);
     else return;
+    normalizarSS(t.exercicios);
     mudou(); render();
   },
   verEx: el => { location.hash = '#exercicio/' + encodeURIComponent(T().exercicios[el.closest('[data-i]').dataset.i].exId); },
@@ -594,18 +775,19 @@ const A = {
   async terminar() {
     const t = S.ativo, final = copia(t);
     final.exercicios = final.exercicios.map(e => ({ ...e, series: e.series.filter(s => s.feito) })).filter(e => e.series.length);
+    normalizarSS(final.exercicios);
     if (!final.exercicios.length) return aviso('Marca pelo menos uma série como feita (botão ✓)');
     final.fim = Date.now();
     const recs = recordes(final), { v, n } = estatTreino(final);
     const rot = S.rotinas.find(r => r.id === t.rotinaId);
-    const mudouRot = rot && JSON.stringify(rot.exercicios.map(e => [e.exId, +e.series])) !== JSON.stringify(final.exercicios.map(e => [e.exId, e.series.length]));
+    const mudouRot = rot && JSON.stringify(rot.exercicios.map(e => [e.exId, +e.series, !!e.ss])) !== JSON.stringify(final.exercicios.map(e => [e.exId, e.series.length, !!e.ss]));
     const ok = await modal(`<h2>Terminar treino</h2>
       <div class="numeros"><div><b>${fmtDur(final.fim - final.inicio)}</b><span>duração</span></div><div><b>${fmtKg(v)}</b><span>kg de volume</span></div><div><b>${n}</b><span>séries</span></div>${recs.size ? `<div><b style="color:var(--verm)">${recs.size}</b><span>${recs.size === 1 ? 'recorde' : 'recordes'}</span></div>` : ''}</div>
       ${recs.size ? `<p>Recordes: ${[...recs.keys()].map(i => esc(ex(final.exercicios[i].exId).nome)).join(', ')}.</p>` : ''}
       ${t.exercicios.some(e => e.series.some(s => !s.feito)) ? '<p class="meta">As séries não marcadas não são guardadas.</p>' : ''}
       <label class="rotulo" for="t-notas">Notas do treino</label><textarea class="entrada" id="t-notas" rows="2" placeholder="Como correu?"></textarea>
       ${mudouRot ? `<label style="display:flex;gap:10px;align-items:center;margin-top:12px"><input type="checkbox" id="t-rot" style="width:22px;height:22px"> Atualizar a rotina "${esc(rot.nome)}" com estes exercícios e séries</label>` : ''}
-      <div class="linha-btn" style="justify-content:flex-end;margin-top:18px"><button class="btn lig" data-r="0">Continuar a treinar</button><button class="btn ok" data-r="1">Guardar treino</button></div>`,
+      <div class="linha-btn" style="justify-content:flex-end;margin-top:18px"><button class="btn lig" data-r="0">Continuar a treinar</button><button class="btn pri" data-r="1">Guardar treino</button></div>`,
       (c, f) => c.addEventListener('click', ev => { const b = ev.target.closest('[data-r]'); if (b) f(b.dataset.r === '1' ? { notas: $('#t-notas').value.trim(), rot: $('#t-rot')?.checked } : null); }));
     if (!ok) return;
     final.notas = ok.notas; final.prs = recs.size;
@@ -613,19 +795,20 @@ const A = {
     try { await guardar('PUT', 'treinos/' + final.id, final); } catch { return; }
     S.treinos.unshift(final); S.treinos.sort((a, b) => b.inicio - a.inicio);
     if (ok.rot && rot) {
-      rot.exercicios = final.exercicios.map(e => { const old = rot.exercicios.find(x => x.exId === e.exId); return { exId: e.exId, series: e.series.filter(s => s.tipo !== 'A').length || e.series.length, reps: old?.reps ?? String(e.series.at(-1).reps ?? e.series.at(-1).seg ?? ''), kg: old?.kg ?? null, descanso: e.descanso }; });
+      rot.exercicios = final.exercicios.map(e => { const old = rot.exercicios.find(x => x.exId === e.exId); return { exId: e.exId, series: e.series.filter(s => s.tipo !== 'A').length || e.series.length, reps: old?.reps ?? String(e.series.at(-1).reps ?? e.series.at(-1).seg ?? ''), kg: old?.kg ?? null, descanso: e.descanso, ss: e.ss || null }; });
       guardar('PUT', 'rotinas/' + rot.id, rot).catch(() => {});
     }
     S.ativo = null; pararDescanso(); clearTimeout(tAtivo); guardar('DELETE', 'ativo').catch(() => {});
     aviso(recs.size ? `Treino guardado, com ${recs.size} ${recs.size === 1 ? 'recorde' : 'recordes'}!` : 'Treino guardado');
     location.hash = '#treinoH/' + final.id;
   },
-  repetir: el => { const t = S.treinos.find(x => x.id === el.dataset.id); comecar({ nome: t.nome, rotinaId: t.rotinaId, exercicios: t.exercicios.map(e => ({ exId: e.exId, series: e.series.length, descanso: e.descanso })) }); },
+  repetir: el => { const t = S.treinos.find(x => x.id === el.dataset.id); comecar({ nome: t.nome, rotinaId: t.rotinaId, exercicios: t.exercicios.map(e => ({ exId: e.exId, series: e.series.length, descanso: e.descanso, ss: e.ss || null })) }); },
   editarT: el => { edicao = copia(S.treinos.find(x => x.id === el.dataset.id)); edicao.exercicios.forEach(e => e.series.forEach(s => { if (s.feito === undefined) s.feito = true; })); location.hash = '#treino'; render(); },
   cancelarEd: () => { const id = edicao.id; edicao = null; location.hash = '#treinoH/' + id; },
   async guardarEd() {
     const t = copia(edicao);
     t.exercicios = t.exercicios.map(e => ({ ...e, series: e.series.filter(s => s.feito) })).filter(e => e.series.length);
+    normalizarSS(t.exercicios);
     if (!t.exercicios.length) return aviso('O treino tem de ter pelo menos uma série feita');
     t.prs = recordes(t).size;
     try { await guardar('PUT', 'treinos/' + t.id, t); } catch { return; }
@@ -639,14 +822,15 @@ const A = {
   },
   async paraRotina(el) {
     const t = S.treinos.find(x => x.id === el.dataset.id);
-    const doc = { id: uid(), nome: t.nome, notas: '', ordem: S.rotinas.length, exercicios: t.exercicios.map(e => ({ exId: e.exId, series: e.series.filter(s => s.tipo !== 'A').length || e.series.length, reps: String(e.series.at(-1).reps ?? e.series.at(-1).seg ?? ''), kg: e.series.at(-1).kg ?? null, descanso: e.descanso ?? 90 })) };
+    const doc = { id: uid(), nome: t.nome, notas: '', ordem: S.rotinas.length, exercicios: t.exercicios.map(e => ({ exId: e.exId, series: e.series.filter(s => s.tipo !== 'A').length || e.series.length, reps: String(e.series.at(-1).reps ?? e.series.at(-1).seg ?? ''), kg: e.series.at(-1).kg ?? null, descanso: e.descanso ?? 90, ss: e.ss || null })) };
     try { await guardar('PUT', 'rotinas/' + doc.id, doc); } catch { return; }
     S.rotinas.push(doc); location.hash = '#rotina/' + doc.id;
   },
   // rotinas
   async rotAdd() { const ids = await escolher(true); if (!ids?.length) return; for (const id of ids) rotEd.exercicios.push({ exId: id, series: 3, reps: ex(id).tipo === 'tempo' ? '30' : '10', kg: null, descanso: 90 }); render(); },
-  rotMover(el) { const i = +el.closest('[data-i]').dataset.i, d = +el.dataset.d, l = rotEd.exercicios; l.splice(i + d, 0, l.splice(i, 1)[0]); render(); },
-  rotRemover(el) { rotEd.exercicios.splice(+el.closest('[data-i]').dataset.i, 1); render(); },
+  rotMover(el) { const i = +el.closest('[data-i]').dataset.i, d = +el.dataset.d, l = rotEd.exercicios; l.splice(i + d, 0, l.splice(i, 1)[0]); normalizarSS(l); render(); },
+  rotRemover(el) { rotEd.exercicios.splice(+el.closest('[data-i]').dataset.i, 1); normalizarSS(rotEd.exercicios); render(); },
+  rotSS(el) { alternarSS(rotEd.exercicios, +el.closest('[data-i]').dataset.i); render(); },
   rotCancelar: () => { rotEd = null; history.length > 1 ? history.back() : (location.hash = '#rotinas'); },
   async rotGuardar() {
     const r = copia(rotEd); r.nome = r.nome.trim();
@@ -699,6 +883,7 @@ vista.addEventListener('input', ev => {
 });
 vista.addEventListener('change', async ev => {
   if (ev.target.dataset.re === 'descanso' && rotEd) rotEd.exercicios[ev.target.closest('[data-i]').dataset.i].descanso = +ev.target.value;
+  if (ev.target.id === 'importarHevy' && ev.target.files[0]) { const f = ev.target.files[0]; ev.target.value = ''; return importarHevy(f); }
   if (ev.target.id === 'importar' && ev.target.files[0]) {
     try {
       const pacote = JSON.parse(await ev.target.files[0].text());
