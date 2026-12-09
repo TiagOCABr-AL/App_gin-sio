@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Treinos",
-  "short_name": "Treinos",
+  "name": "BIGorna",
+  "short_name": "BIGorna",
   "description": "Registo pessoal de treinos: rotinas, séries, histórico e progresso.",
   "lang": "pt-PT",
   "start_url": "/#treino",
