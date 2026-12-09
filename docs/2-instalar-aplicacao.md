@@ -1,6 +1,6 @@
 # Parte 2 · Instalar a aplicação Treinos no portátil
 
-Faz isto depois de terminares a [Parte 1](1-instalar-linux.md). Todos os comandos são para colar no PowerShell, já ligada ao portátil com `ssh alexandra@ENDEREÇO`.
+Faz isto depois de terminares a [Parte 1](1-instalar-linux.md). Todos os comandos são para colar no PowerShell, já ligada ao portátil com `ssh bxtj@192.168.1.122`.
 
 Tempo previsto: 10 minutos.
 
@@ -30,6 +30,8 @@ sudo ./instalar.sh
 ```
 
 O instalador pergunta se queres uma palavra-passe para a aplicação. Recomendo que sim, mesmo em casa: qualquer pessoa ligada à tua Wi-Fi conseguiria abrir a aplicação sem ela. Só a pedes uma vez em cada dispositivo.
+
+O instalador também abre a porta 80 na firewall (`ufw`), para o telemóvel e o computador chegarem à aplicação. Não precisas de o fazer à mão.
 
 No fim aparece:
 

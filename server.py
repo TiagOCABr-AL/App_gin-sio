@@ -213,6 +213,7 @@ class Pedido(BaseHTTPRequestHandler):
             except (OSError, ValueError):
                 estado = {}
             estado["fora_configurada"] = bool(os.environ.get("TREINOS_COPIA_GIT"))
+            estado["disco_configurado"] = bool(os.environ.get("TREINOS_COPIA_DISCO"))
             return self.responder(200, estado)
         if partes == ["api", "saude"]:
             return self.responder(200, {"ok": True})

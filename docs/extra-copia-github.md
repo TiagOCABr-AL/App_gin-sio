@@ -1,10 +1,10 @@
-# Parte 3 · Cópia de segurança fora de casa
+# Extra · Cópia de segurança no GitHub (opcional)
 
-Hoje, o portátil já guarda uma cópia por dia, mas no próprio disco. Se o disco avariar, perdes tudo. Este guia põe o portátil a enviar também, todas as noites, uma cópia para um **repositório privado no teu GitHub**. Só tu o vês, guarda o histórico de todas as cópias e não tem custos.
+O disco externo (Parte 3) protege-te de uma avaria do SSD, mas fica em casa ao lado do portátil: não te protege de um roubo, incêndio ou picos de corrente. Este guia, opcional, põe o portátil a enviar também, todas as noites, uma cópia para um **repositório privado no teu GitHub**. Só tu o vês, guarda o histórico de todas as cópias e não tem custos.
 
 Porquê o GitHub e não o Google Drive: desde 2026, para um servidor enviar ficheiros para o Google Drive é preciso criar uma "aplicação" na consola de programadores da Google, com ecrã de consentimento e chaves próprias. Dá muito mais trabalho e a autorização pode expirar. O GitHub já o tens e funciona com uma chave, como fizeste para o código.
 
-Tempo previsto: 10 minutos. Comandos para colar no PowerShell, já ligada ao portátil com `ssh alexandra@ENDEREÇO`.
+Tempo previsto: 10 minutos. Comandos para colar no PowerShell, já ligada ao portátil com `ssh bxtj@192.168.1.122`.
 
 ## Passo 1 · Criar o repositório das cópias
 
