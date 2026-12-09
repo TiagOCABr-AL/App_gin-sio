@@ -54,6 +54,7 @@ O telemóvel e o computador têm de estar ligados à Wi-Fi de casa.
 O Chrome só deixa "Instalar" aplicações de sites com HTTPS. Como a aplicação corre no portátil, em `http://`, há duas formas:
 
 - **Computador:** no Chrome, menu ⋮ → **Transmitir, guardar e partilhar** → **Criar atalho…** → marca **Abrir como janela**. Fica com ícone e janela própria.
+- **Melhor opção:** segue a [Parte 4 (Tailscale)](4-tailscale.md). Com o endereço `https://…ts.net` a instalação é normal, sem os truques abaixo.
 - **Telemóvel Android (instalação completa):** escreve `chrome://flags` na barra de endereço, procura **Insecure origins treated as secure**, escreve o endereço da aplicação (por exemplo `http://192.168.1.122`), muda para **Enabled** e toca em **Relaunch**. Depois, na aplicação, ⋮ → **Instalar app**. O mesmo funciona no Chrome do computador.
 
 As mesmas instruções estão na própria aplicação, no ecrã Treino (cartão "Instalar") e no fim de Progresso.
