@@ -168,9 +168,18 @@ async function comecar(modelo) {
 const T = () => edicao || S.ativo;
 const mudou = () => { if (!edicao) guardarAtivo(); };
 
+// série equivalente do último treino: aquecimentos com aquecimentos, as restantes pela ordem
+function serieAnterior(prev, e, j) {
+  if (!prev) return null;
+  const aq = s => s?.tipo === 'A', eA = aq(e.series[j]);
+  const ord = e.series.slice(0, j).filter(s => aq(s) === eA).length;
+  const lista = prev.series.filter(s => aq(s) === eA);
+  return lista[ord] || (eA ? null : lista.at(-1)) || null;
+}
 function placeholder(e, j, campo) {
+  if (e.sugKg && e.series[j]?.tipo !== 'A') { if (campo === 'kg') return e.sugKg; if (campo === 'reps' && e.alvo) return primeiroNum(e.alvo.reps); }
   const prev = ultimo(e.exId, edicao ? edicao.inicio : Infinity, T().id);
-  const p = prev?.series[j] || prev?.series[prev.series.length - 1];
+  const p = serieAnterior(prev, e, j);
   if (p && p[campo] != null) return p[campo];
   if (!e.alvo) return null;
   if (campo === 'kg') return e.alvo.kg;
@@ -196,18 +205,48 @@ function htmlResumo(t) {
   for (const e of t.exercicios) { const x = ex(e.exId); for (const s of e.series) if (s.feito) { n++; if (s.tipo !== 'A') v += volTotal(x, s, peso); } }
   return `<div><b>${fmtKg(v)}</b>kg de volume</div><div><b>${n}</b>séries feitas</div><div><b>${t.exercicios.length}</b>exercícios</div>`;
 }
+// ---------- sobrecarga progressiva e aquecimento ----------
+function topoAlvo(t) { const ns = String(t ?? '').match(/\d+([.,]\d+)?/g); return ns ? Math.max(...ns.map(num)) : null; }
+function sugestao(e) {
+  if (edicao || !e.alvo || !DEF.sugestoes) return null;
+  const x = ex(e.exId), topo = topoAlvo(e.alvo.reps); if (!topo) return null;
+  const campo = x.tipo === 'tempo' ? 'seg' : 'reps';
+  if (!['kg', 'pc', 'reps', 'tempo'].includes(x.tipo)) return null;
+  const sess = [];
+  for (const t of S.treinos) {
+    if (t.id === T().id) continue;
+    const ss = t.exercicios.filter(y => y.exId === e.exId).flatMap(y => y.series).filter(s => s.tipo !== 'A');
+    if (ss.length) sess.push(ss);
+    if (sess.length === 2) break;
+  }
+  if (sess.length < 2 || sess.some(ss => ss.some(s => (s[campo] || 0) < topo))) return null;
+  const kgs = sess.map(ss => Math.max(...ss.map(s => s.kg || 0)));
+  if (kgs[0] !== kgs[1]) return null;
+  const un = campo === 'seg' ? `${topo} s` : `${topo} repetições`;
+  if (x.tipo === 'kg' || (x.tipo === 'pc' && kgs[0] > 0)) { const novo = Math.round((kgs[0] + DEF.incKg) * 100) / 100; return { kg: novo, txt: `Fizeste ${un} em todas as séries nas últimas 2 vezes com ${fmtKg(kgs[0])} kg. Sobe para ${fmtKg(novo)} kg.` }; }
+  if (campo === 'seg') return { txt: `Aguentaste ${un} em todas as séries nas últimas 2 vezes. Tenta ${topo + 5} s.` };
+  return { txt: `Fizeste ${un} em todas as séries nas últimas 2 vezes. Tenta ${topo + 1} por série${x.tipo === 'reps' && todosEx().some(y => y.id === e.exId + '-peso') ? ', ou passa para a versão com peso' : ''}.` };
+}
+function aquecimento(e) {
+  const x = ex(e.exId); if (x.tipo !== 'kg') return null;
+  const j = e.series.findIndex(s => s.tipo !== 'A'); if (j < 0) return null;
+  const base = e.series[j].kg ?? placeholder(e, j, 'kg'); if (!base || base < 20) return null;
+  const passo = base >= 40 ? 2.5 : 1, arr = v => Math.max(passo, Math.round(v / passo) * passo);
+  return [[.5, 8], [.7, 5], [.85, 3]].map(([f, r]) => ({ tipo: 'A', kg: arr(base * f), reps: r, feito: false }));
+}
 function htmlEx(e, i, rec, letra) {
   const x = ex(e.exId), cols = COLS[x.tipo] || COLS.kg;
   const prev = ultimo(e.exId, edicao ? edicao.inicio : Infinity, T().id);
   let n = 0;
   const linhas = e.series.map((s, j) => {
     const rot = s.tipo === 'N' ? ++n : s.tipo;
-    const p = prev?.series[j];
+    const p = serieAnterior(prev, e, j);
+    const extra = s.rpe || s.nota ? `<tr class="extra"><td></td><td colspan="${cols.length + 2}">${s.rpe ? 'RPE ' + esc(fmtN(s.rpe)) : ''}${s.rpe && s.nota ? ' · ' : ''}${esc(s.nota || '')}</td></tr>` : '';
     return `<tr class="${s.feito ? 'feito' : ''}" data-s="${j}">
       <td><button class="n-serie ${s.tipo}" data-a="tipoSerie" aria-label="Série ${j + 1}, ${NOME_SERIE[s.tipo]}">${rot}</button></td>
       <td><button class="ant" data-a="usarAnt" ${p ? '' : 'disabled'}>${esc(textoSerie(x.tipo, p) || '—')}${rec === j ? '<span class="recorde">PR</span>' : ''}</button></td>
       ${cols.map(([f]) => { const ph = placeholder(e, j, f); return `<td><input class="campo" data-f="${f}" inputmode="${f === 'reps' || f === 'seg' ? 'numeric' : 'decimal'}" value="${s[f] != null ? esc(fmtN(s[f])) : ''}" placeholder="${ph != null ? esc(fmtN(ph)) : ''}" aria-label="${f}"></td>`; }).join('')}
-      <td><button class="marcar" data-a="feito" aria-label="Marcar série como feita">${CHECK}</button></td></tr>`;
+      <td><button class="marcar" data-a="feito" aria-label="Marcar série como feita">${CHECK}</button></td></tr>${extra}`;
   }).join('');
   const alvo = e.alvo && (e.alvo.reps || e.alvo.kg) ? ` · objetivo ${esc(e.alvo.reps || '')}${e.alvo.kg ? ' a ' + fmtKg(e.alvo.kg) + ' kg' : ''}` : '';
   const lista = T().exercicios, liga = ligadoAoSeguinte(lista, i), ligaAnt = i > 0 && ligadoAoSeguinte(lista, i - 1);
@@ -215,6 +254,8 @@ function htmlEx(e, i, rec, letra) {
     <div class="ex-cab"><div class="tit">${letra ? `<span class="ss-et">Superset ${letra}</span>` : ''}<h3 data-a="verEx">${esc(x.nome)}</h3><span class="meta">${liga ? 'Sem descanso: segue para o próximo' : 'Descanso ' + fmtDesc(e.descanso)}${alvo}</span></div>
     <button class="btn lig" data-a="menuEx" aria-label="Opções do exercício">•••</button></div>
     <textarea class="ex-nota" rows="1" data-c="nota" placeholder="Notas do exercício">${esc(e.nota)}</textarea>
+    ${(() => { const sg = !e.semSug && sugestao(e); return sg ? `<div class="dica"><span>${e.sugKg ? `Sugestão aplicada: ${fmtKg(e.sugKg)} kg.` : esc(sg.txt)}</span>${sg.kg && !e.sugKg ? `<button class="btn lig" data-a="aplicarSug" data-kg="${sg.kg}">Aplicar</button>` : ''}<button class="btn lig" data-a="fecharDica" data-k="semSug" aria-label="Dispensar">×</button></div>` : ''; })()}
+    ${(() => { const aq = !e.semAq && !e.series.some(s => s.tipo === 'A') && !e.series.some(s => s.feito) && !edicao && aquecimento(e); return aq ? `<div class="dica"><span>Aquecimento sugerido: ${aq.map(s => `${fmtKg(s.kg)} kg × ${s.reps}`).join(' · ')}</span><button class="btn lig" data-a="addAquec">Adicionar</button><button class="btn lig" data-a="fecharDica" data-k="semAq" aria-label="Dispensar">×</button></div>` : ''; })()}
     <table class="series"><thead><tr><th>Série</th><th>Anterior</th>${cols.map(c => `<th>${c[1]}</th>`).join('')}<th></th></tr></thead><tbody>${linhas}</tbody></table>
     <button class="btn lig larga" data-a="addSerie">+ Adicionar série</button></section>`;
 }
@@ -295,6 +336,11 @@ document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && fecharMo
 function confirmar(texto, sim = 'Confirmar', perigo = true) {
   return modal(`<p style="font-size:17px;margin:4px 0 18px">${esc(texto)}</p><div class="linha-btn" style="justify-content:flex-end"><button class="btn lig" data-r="0">Cancelar</button><button class="btn ${perigo ? 'perigo' : 'pri'}" data-r="1">${esc(sim)}</button></div>`,
     (c, f) => c.addEventListener('click', ev => { const b = ev.target.closest('[data-r]'); if (b) f(b.dataset.r === '1'); }));
+}
+function pedirTexto(titulo, valor) {
+  return modal(`<h2>${esc(titulo)}</h2><input class="entrada" id="p-texto" value="${esc(valor)}" maxlength="200">
+    <div class="linha-btn" style="justify-content:flex-end;margin-top:14px"><button class="btn lig" data-r="0">Cancelar</button><button class="btn pri" data-r="1">Guardar</button></div>`,
+    (c, f) => { c.addEventListener('click', ev => { const b = ev.target.closest('[data-r]'); if (b) f(b.dataset.r === '1' ? $('#p-texto').value.trim() : null); }); c.addEventListener('keydown', ev => { if (ev.key === 'Enter') f($('#p-texto').value.trim()); }); });
 }
 function opcoes(titulo, lista) {
   return modal(`<h2>${esc(titulo)}</h2><div class="menu-op">${lista.map(([v, t, cl]) => `<button class="btn ${cl || ''}" data-r="${esc(v)}">${esc(t)}</button>`).join('')}<button class="btn lig" data-r="">Cancelar</button></div>`,
@@ -451,9 +497,20 @@ function vHistorico() {
   }
   return `<div class="topo"><div><h1>Histórico</h1><p>${S.treinos.length} treinos registados</p></div></div>${h}`;
 }
+let estadoCopias = null;
+function lerEstadoCopias() {
+  api('GET', 'copias').then(e => { const mudou = JSON.stringify(e) !== JSON.stringify(estadoCopias); estadoCopias = e; if (mudou && location.hash === '#definicoes') render(); }).catch(() => {});
+}
 function htmlCopias() {
-  return `<div class="secao"><h2>Cópias de segurança</h2></div><div class="cartao"><p class="meta" style="margin-top:0">O servidor já faz uma cópia todas as noites. Aqui podes descarregar uma cópia completa para guardares noutro sítio, ou repor uma cópia.</p>
+  if (!estadoCopias) lerEstadoCopias();
+  const e = estadoCopias || {}, quando = seg => seg ? `${fDataAno.format(seg * 1000)}, ${fHora.format(seg * 1000)}` : 'nunca';
+  const fora = !e.fora_configurada ? 'Fora de casa: <b>por configurar</b> (ver o guia 3 no repositório)'
+    : e.fora_erro ? `Fora de casa: <b style="color:var(--verm)">falhou</b> (${esc(e.fora_erro)})` : `Fora de casa (GitHub): ${esc(quando(e.fora))}`;
+  return `<div class="secao"><h2>Cópias de segurança</h2></div><div class="cartao"><p class="meta" style="margin-top:0">${estadoCopias ? `No portátil: ${esc(quando(e.local))}<br>${fora}` : 'O servidor faz uma cópia todas as noites às 03:30.'}</p>
+    <p class="meta">Podes também descarregar uma cópia completa para guardares noutro sítio, ou repor uma cópia.</p>
     <div class="linha-btn"><a class="btn" href="/api/exportar" download>Descarregar cópia</a><label class="btn">Repor cópia<input type="file" accept="application/json,.json" id="importar" hidden></label></div></div>
+    <div class="secao"><h2>Exportar para folha de cálculo</h2></div><div class="cartao"><p class="meta" style="margin-top:0">Ficheiros CSV que abrem no Excel ou no Google Sheets. O dos treinos usa as mesmas colunas do Hevy, por isso também serve para levar os dados para outra aplicação.</p>
+    <div class="linha-btn"><button class="btn" data-a="exportarCSV">Treinos (CSV)</button><button class="btn" data-a="exportarMedidas">Medidas (CSV)</button></div></div>
     <div class="secao"><h2>Importar do Hevy</h2></div><div class="cartao importar"><p class="meta" style="margin-top:0">No Hevy: Perfil → Definições → Exportar e importar dados → Exportar treinos. Escolhe aqui o ficheiro <b>workouts.csv</b>. Podes importar várias vezes: os treinos repetidos são atualizados, não duplicados.</p>
     <label class="btn pri">Escolher ficheiro do Hevy<input type="file" accept=".csv,text/csv" id="importarHevy" hidden></label></div>`;
 }
@@ -470,6 +527,65 @@ function vTreinoH(id) {
     <button class="btn" data-a="paraRotina" data-id="${esc(t.id)}">Guardar como rotina</button><button class="btn lig perigo" data-a="apagarT" data-id="${esc(t.id)}">Apagar treino</button></div>`;
 }
 
+// ---------- exportar CSV ----------
+function nomeFich(b) { return `${b}-${hojeLocal()}`; }
+function descarregar(texto, nome) {
+  const url = URL.createObjectURL(new Blob(['\ufeff' + texto], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a'); a.href = url; a.download = nome; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+const celCSV = v => { if (v == null || v === '') return ''; const t = String(v); return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+const linhaCSV = a => a.map(celCSV).join(',');
+function isoLocal(ms) { return dtLocal(ms).replace('T', ' ') + ':00'; }
+function csvTreinos() {
+  const L = [linhaCSV(['title', 'start_time', 'end_time', 'description', 'exercise_title', 'superset_id', 'exercise_notes', 'set_index', 'set_type', 'weight_kg', 'reps', 'distance_km', 'duration_seconds', 'rpe', 'set_notes', 'muscle_group'])];
+  const tipoH = { N: 'normal', A: 'warmup', F: 'failure', D: 'dropset' };
+  for (const t of [...S.treinos].reverse()) {
+    const ssNum = new Map();
+    for (const e of t.exercicios) {
+      const x = ex(e.exId);
+      if (e.ss && !ssNum.has(e.ss)) ssNum.set(e.ss, ssNum.size);
+      e.series.forEach((s, j) => L.push(linhaCSV([t.nome, isoLocal(t.inicio), isoLocal(t.fim || t.inicio), t.notas || '', x.nome, e.ss ? ssNum.get(e.ss) : '', e.nota || '', j, tipoH[s.tipo] || 'normal',
+        s.kg ?? '', s.reps ?? '', s.km ?? '', s.seg ?? (s.min != null ? Math.round(s.min * 60) : ''), s.rpe ?? '', s.nota || '', x.grupo || ''])));
+    }
+  }
+  return L.join('\r\n') + '\r\n';
+}
+function csvMedidas() {
+  const L = [linhaCSV(['data', ...CAMPOS_MED.map(([c, t, u]) => `${t} (${u})`), 'notas'])];
+  for (const m of S.medidas) L.push(linhaCSV([dtLocal(m.data).slice(0, 10), ...CAMPOS_MED.map(([c]) => m[c] ?? ''), m.notas || '']));
+  return L.join('\r\n') + '\r\n';
+}
+
+// ---------- calendário e resumo semanal ----------
+let calDesl = 0;
+function diaLocal(ms) { return dtLocal(ms).slice(0, 10); }
+function htmlResumoSemana() {
+  const ini = semana(Date.now()), dAnt = new Date(ini); dAnt.setDate(dAnt.getDate() - 7);
+  const daSemana = (a, b) => S.treinos.filter(t => t.inicio >= a && t.inicio < b);
+  const est = ts => { const g = new Map(); let v = 0, d = 0, n = 0; for (const t of ts) { v += estatTreino(t).v; d += (t.fim || t.inicio) - t.inicio; for (const e of t.exercicios) { const k = e.series.filter(s => s.tipo !== 'A' && (s.feito !== false)).length; n += k; const gr = ex(e.exId).grupo || 'Outro'; g.set(gr, (g.get(gr) || 0) + k); } } return { n: ts.length, v, d, s: n, g, dias: new Set(ts.map(t => diaLocal(t.inicio))).size }; };
+  const a = est(daSemana(ini, Infinity)), b = est(daSemana(dAnt.getTime(), ini));
+  const comp = (x, y, f) => `<small class="${x >= y && x ? 'sobe' : ''}">semana passada: ${f(y)}</small>`;
+  const kgT = v => v >= 1000 ? fmtN(v / 1000, 1) + ' t' : fmtKg(v) + ' kg';
+  const gl = [...a.g].filter(x => x[1]).sort((p, q) => q[1] - p[1]);
+  return `<div class="cartao resumo-sem"><div class="secao" style="margin:0"><h3>Esta semana</h3><span class="meta">desde ${esc(fData.format(ini))}</span></div>
+    <div class="numeros"><div><b>${a.dias}</b><span>${a.dias === 1 ? 'dia de treino' : 'dias de treino'}</span>${comp(a.dias, b.dias, String)}</div><div><b>${kgT(a.v)}</b><span>volume</span>${comp(a.v, b.v, kgT)}</div><div><b>${a.s}</b><span>séries</span>${comp(a.s, b.s, String)}</div><div><b>${fmtDur(a.d)}</b><span>a treinar</span>${comp(a.d, b.d, fmtDur)}</div></div>
+    ${gl.length ? `<p class="meta" style="margin-bottom:0">Séries por músculo: ${gl.map(([g, n]) => `${esc(g)} <b>${n}</b>`).join(' · ')}</p>` : '<p class="meta" style="margin-bottom:0">Ainda não treinaste esta semana.</p>'}</div>`;
+}
+function htmlCalendario() {
+  const hoje = new Date(), m = new Date(hoje.getFullYear(), hoje.getMonth() + calDesl, 1);
+  const dias = new Map(); for (const t of S.treinos) { const k = diaLocal(t.inicio); dias.set(k, (dias.get(k) || 0) + 1); }
+  const nDias = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate(), vazio = (m.getDay() + 6) % 7, hojeK = hojeLocal();
+  let cel = '', total = 0;
+  for (let i = 0; i < vazio; i++) cel += '<span></span>';
+  for (let d = 1; d <= nDias; d++) {
+    const k = `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`, n = dias.get(k) || 0; total += n;
+    cel += n ? `<button class="dia on${k === hojeK ? ' hoje' : ''}" data-a="calDia" data-dia="${k}" aria-label="${d}: ${n} ${n === 1 ? 'treino' : 'treinos'}">${d}</button>` : `<span class="dia${k === hojeK ? ' hoje' : ''}">${d}</span>`;
+  }
+  const nome = new Intl.DateTimeFormat('pt-PT', { month: 'long' }).format(m).replace(/^./, c => c.toUpperCase()) + ' ' + m.getFullYear();
+  return `<div class="cartao calendario"><div class="cal-cab"><button class="btn lig" data-a="calMes" data-d="-1" aria-label="Mês anterior">‹</button><h3>${esc(nome)}<small>${total} ${total === 1 ? 'treino' : 'treinos'}</small></h3><button class="btn lig" data-a="calMes" data-d="1" aria-label="Mês seguinte" ${calDesl >= 0 ? 'disabled' : ''}>›</button></div>
+    <div class="cal-grelha">${['S', 'T', 'Q', 'Q', 'S', 'S', 'D'].map(d => `<span class="cal-sem">${d}</span>`).join('')}${cel}</div></div>`;
+}
 let metSem = 'n';
 function vProgresso() {
   const agora = new Date(), iniMes = new Date(agora.getFullYear(), agora.getMonth(), 1).getTime();
@@ -496,6 +612,8 @@ function vProgresso() {
   return `<div class="topo"><h1>Progresso</h1></div>
     <a class="cartao clic med-resumo" href="#medidas"><span><b>${pAtual ? fmtKg(pAtual.peso) + ' kg' : 'Medidas'}</b><span class="meta">${pAtual ? 'peso a ' + esc(fDataAno.format(pAtual.data)) + ' · ver medidas' : 'Regista o teu peso e as tuas medidas'}</span></span><span aria-hidden="true">›</span></a>
     <div class="numeros"><div><b>${S.treinos.length}</b><span>treinos no total</span></div><div><b>${S.treinos.filter(t => t.inicio >= iniMes).length}</b><span>este mês</span></div><div><b>${seq}</b><span>${seq === 1 ? 'semana seguida' : 'semanas seguidas'}</span></div><div><b>${fmtN(horas, 1)}</b><span>horas a treinar</span></div></div>
+    ${htmlResumoSemana()}
+    ${htmlCalendario()}
     <div class="cartao"><div class="secao" style="margin:0"><h3>Últimas 12 semanas</h3></div>
       <div class="tabs">${[['n', 'Treinos'], ['v', 'Volume'], ['h', 'Horas']].map(([k, t]) => `<button class="${metSem === k ? 'on' : ''}" data-a="metSem" data-m="${k}">${t}</button>`).join('')}</div>
       <div class="semanas">${valores.map((v, i) => `<div class="col"><span class="v">${v ? fmtV(v) : ''}</span><div class="bar ${v ? '' : 'zero'}" style="height:${Math.max(2, 100 * v / max * .78)}%"></div><small>${new Date(semanas[i]).getDate()}/${new Date(semanas[i]).getMonth() + 1}</small></div>`).join('')}</div></div>
@@ -727,7 +845,7 @@ function desenharMedidas() {
 }
 
 // ---------- definições ----------
-const DEF_BASE = { id: 'geral', cor: '', tema: 'auto', descanso: 90, som: true, vibrar: true, ecra: true };
+const DEF_BASE = { id: 'geral', cor: '', tema: 'auto', descanso: 90, incKg: 2.5, sugestoes: true, som: true, vibrar: true, ecra: true };
 let DEF = { ...DEF_BASE };
 try { const g = JSON.parse(lerLocal('definicoes') || 'null'); if (g) DEF = { ...DEF, ...g }; } catch { }
 const CORES = [['', 'Laranja'], ['#d7263d', 'Vermelho'], ['#d6336c', 'Rosa'], ['#7b4fd6', 'Roxo'], ['#2563eb', 'Azul'], ['#0e9f9a', 'Turquesa'], ['#2f9e44', 'Verde'], ['#c98a00', 'Mostarda']];
@@ -754,6 +872,8 @@ function vDefinicoes() {
     <div class="cartao"><h3>Tema</h3><div class="tabs">${[['auto', 'Automático'], ['claro', 'Claro'], ['escuro', 'Escuro']].map(([k, t]) => `<button class="${DEF.tema === k ? 'on' : ''}" data-a="defTema" data-t="${k}">${t}</button>`).join('')}</div></div>
     <div class="cartao"><h3>Treino</h3>
       <label class="rotulo" for="d-desc">Descanso por defeito nos exercícios novos</label><select class="entrada" id="d-desc">${DESCANSOS.map(d => `<option value="${d}" ${d === DEF.descanso ? 'selected' : ''}>${d ? fmtDesc(d) : 'Sem descanso'}</option>`).join('')}</select>
+      <label class="rotulo" for="d-inc">Aumento de peso sugerido</label><select class="entrada" id="d-inc">${[0.5, 1, 1.25, 2, 2.5, 5].map(d => `<option value="${d}" ${d === DEF.incKg ? 'selected' : ''}>${fmtN(d)} kg</option>`).join('')}</select>
+      ${caixa('sugestoes', 'Sugerir quando subir o peso ou as repetições', 'Aparece quando chegas ao topo das repetições da rotina em todas as séries, duas vezes seguidas.')}
       ${caixa('som', 'Som no fim do descanso')}${caixa('vibrar', 'Vibrar no fim do descanso', 'Só em telemóveis Android.')}${caixa('ecra', 'Manter o ecrã ligado durante o treino', 'Funciona com a aplicação instalada ou com o ajuste do Chrome.')}</div>
     <a class="cartao clic med-resumo" href="#medidas"><span><b>Medidas e peso corporal</b><span class="meta">${p ? 'Peso atual: ' + fmtKg(p) + ' kg' : 'Ainda sem peso registado'}</span></span><span aria-hidden="true">›</span></a>
     ${htmlCopias()}
@@ -828,6 +948,17 @@ document.querySelector('.nav').addEventListener('click', ev => { const a = ev.ta
 // ---------- ações ----------
 const A = {
   vazio: () => comecar(null),
+  aplicarSug(el) { const e = T().exercicios[el.closest('[data-i]').dataset.i]; e.sugKg = +el.dataset.kg; mudou(); render(); },
+  fecharDica(el) { const e = T().exercicios[el.closest('[data-i]').dataset.i]; e[el.dataset.k] = true; mudou(); render(); },
+  addAquec(el) { const e = T().exercicios[el.closest('[data-i]').dataset.i], aq = aquecimento(e); if (aq) e.series.unshift(...aq); mudou(); render(); },
+  calMes: el => { calDesl += +el.dataset.d; render(); },
+  async calDia(el) {
+    const ts = S.treinos.filter(t => diaLocal(t.inicio) === el.dataset.dia);
+    if (ts.length === 1) return ir('#treinoH/' + ts[0].id);
+    const r = await opcoes('Treinos deste dia', ts.map(t => [t.id, `${fHora.format(t.inicio)} · ${t.nome}`])); if (r) ir('#treinoH/' + r);
+  },
+  exportarCSV: () => descarregar(csvTreinos(), nomeFich('treinos') + '.csv'),
+  exportarMedidas: () => descarregar(csvMedidas(), nomeFich('medidas') + '.csv'),
   async instalar() { if (!pedidoInstalar) return ajudaInstalar(); pedidoInstalar.prompt(); const r = await pedidoInstalar.userChoice.catch(() => null); pedidoInstalar = null; if (r?.outcome !== 'accepted') render(); },
   ajudaInstalar: () => ajudaInstalar(),
   comecarRot: el => { const r = S.rotinas.find(x => x.id === el.dataset.id); if (r) comecar({ nome: r.nome, rotinaId: r.id, exercicios: r.exercicios }); },
@@ -854,9 +985,16 @@ const A = {
   },
   async tipoSerie(el) {
     const e = T().exercicios[el.closest('[data-i]').dataset.i], j = +el.closest('[data-s]').dataset.s;
-    const r = await opcoes('Tipo de série', [['N', 'Normal'], ['A', 'Aquecimento'], ['F', 'Até à falha'], ['D', 'Drop set'], ['del', 'Remover série', 'perigo']]);
+    const s = e.series[j];
+    const r = await opcoes('Série', [['N', 'Normal'], ['A', 'Aquecimento'], ['F', 'Até à falha'], ['D', 'Drop set'], ['rpe', s.rpe ? `Esforço (RPE): ${fmtN(s.rpe)}` : 'Esforço (RPE)…'], ['nota', s.nota ? 'Editar nota da série' : 'Nota da série…'], ['del', 'Remover série', 'perigo']]);
     if (!r) return;
-    if (r === 'del') e.series.splice(j, 1); else e.series[j].tipo = r;
+    if (r === 'del') e.series.splice(j, 1);
+    else if (r === 'rpe') {
+      const v = await opcoes('Esforço (RPE)', [['0', 'Sem RPE'], ...[10, 9.5, 9, 8.5, 8, 7.5, 7, 6.5, 6].map(n => [String(n), `${fmtN(n)}${{ 10: ' · nada mais', 9: ' · mais 1 repetição', 8: ' · mais 2', 7: ' · mais 3', 6: ' · mais 4' }[n] || ''}`])]);
+      if (v === null) return; if (+v) s.rpe = +v; else delete s.rpe;
+    }
+    else if (r === 'nota') { const v = await pedirTexto('Nota da série', s.nota || ''); if (v === null) return; if (v) s.nota = v; else delete s.nota; }
+    else s.tipo = r;
     mudou(); render();
   },
   usarAnt(el) {
@@ -1060,6 +1198,7 @@ vista.addEventListener('input', ev => {
 vista.addEventListener('change', async ev => {
   if (ev.target.dataset.def) { mudarDef(ev.target.dataset.def, ev.target.checked); return; }
   if (ev.target.id === 'd-desc') { mudarDef('descanso', +ev.target.value); return; }
+  if (ev.target.id === 'd-inc') { mudarDef('incKg', +ev.target.value); return; }
   if (ev.target.id === 'd-cor') { mudarDef('cor', ev.target.value); render(); return; }
   if (ev.target.dataset.re === 'descanso' && rotEd) rotEd.exercicios[ev.target.closest('[data-i]').dataset.i].descanso = +ev.target.value;
   if (ev.target.id === 'importarHevy' && ev.target.files[0]) { const f = ev.target.files[0]; ev.target.value = ''; return importarHevy(f); }

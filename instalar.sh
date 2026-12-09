@@ -60,6 +60,7 @@ Description=Cópia de segurança da aplicação Treinos
 Type=oneshot
 User=$UTILIZADOR
 Environment=TREINOS_DADOS=$DADOS
+EnvironmentFile=-/etc/treinos.env
 ExecStart=/usr/bin/python3 $PASTA/copia.py
 UNIT
 
