@@ -228,19 +228,30 @@ tr.feito .marcar svg{stroke:var(--acc-ink)}
 .grelha .btn.pri{background:var(--acc-f);border-color:transparent;color:light-dark(#9c3208,#ff8a57)}
 .grelha .btn.pri:hover{background:color-mix(in srgb,var(--acc) 22%,var(--sup))}
 
-/* funcionalidades (supersets, importação, instalação, treino em curso); a conversa de design pode restilizar */
-.ss-et{display:inline-block;font:500 12px var(--m);color:var(--acc);letter-spacing:.02em;margin-bottom:2px}
-.ex.ss{border-left:3px solid var(--acc);padding-left:12px}
+/* funcionalidades (supersets, importação, instalação, treino em curso), com o estilo do redesenho */
+.ss-et{display:inline;font:500 12px/1 var(--m);color:var(--acc)}
+.ss-et::before{content:"· ";color:var(--sub)}
+.ex.ss .tit::before{display:inline;margin-right:4px}
+.ex.ss .ss-et{display:inline-block;margin-bottom:8px}
+.ex.ss{border-left:2px solid var(--acc);padding-left:12px}
 .ex.ss-liga{padding-bottom:4px}
-.ex.ss-ant{border-top-style:dashed;margin-top:4px}
-.cartao.ss,.rot-ex.ss{border-left:3px solid var(--acc)}
-.rot-ex.ss{padding-left:12px}
-.rot-ex .ss-btn{grid-column:1/-1;justify-self:start;min-height:36px;font-size:14px;color:var(--acc)}
-.opcao{display:flex;align-items:center;gap:10px;min-height:40px;cursor:pointer}
+.ex.ss-ant{border-top:1px dashed var(--neutro);margin-top:0}
+.cartao.ss{border-left:2px solid var(--acc)}
+.cartao .ss-et::before,.rot-ex .ss-et::before{content:none}
+.cartao .ss-et,.rot-ex .ss-et{display:block;margin-bottom:8px}
+.rot-ex.ss{border-left:2px solid var(--acc);padding-left:12px}
+.rot-ex .ss-btn{grid-column:1/-1;justify-self:start;min-height:36px;padding:0 4px;font-size:14px;color:var(--acc)}
+.opcao{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer}
 .opcao input{width:20px;height:20px;accent-color:var(--acc)}
 .instalar h3{margin-bottom:4px}
-.em-curso{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:-4px 0 16px;padding:10px 14px;border-radius:10px;background:var(--acc-f);color:var(--ink);text-decoration:none;border:1px solid var(--acc)}
-.em-curso .relogio{color:var(--acc);font-family:var(--m)}
-.caixa ol{padding-left:20px;margin:6px 0 10px}
+.instalar .linha-btn{margin-top:12px}
+.em-curso{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:-4px 0 20px;padding:12px 16px;border-radius:8px;background:var(--sup);color:var(--sub);text-decoration:none;border:1px solid var(--linha);font-size:14px;transition:border-color .15s}
+.em-curso:hover{border-color:var(--neutro)}
+.em-curso b{color:var(--ink);font-weight:600}
+.em-curso>span:first-child::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--acc);margin-right:8px;vertical-align:1px}
+.em-curso .relogio{color:var(--ink);font:500 15px var(--m)}
+.caixa ol{padding-left:20px;margin:8px 0 12px}
 .caixa ol li{margin:4px 0}
-.caixa h3{margin:18px 0 6px}
+.caixa h3{margin:20px 0 8px;font-size:16px;font-stretch:100%}
+.caixa .fechar{float:right;margin:-8px -8px 8px 12px}
+.caixa h2{overflow-wrap:anywhere}
