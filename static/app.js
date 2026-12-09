@@ -68,7 +68,7 @@ async function carregar() {
   S.medidas = (d.medidas || []).sort((a, b) => a.data - b.data);
   DEF = { ...DEF_BASE, ...((d.definicoes || []).find(x => x.id === 'geral') || {}) }; aplicarDef();
   S.treinos = d.treinos.sort((a, b) => b.inicio - a.inicio);
-  S.rotinas.sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0) || a.nome.localeCompare(b.nome));
+  ordenarRotinas();
   mapaEx = null;
 }
 
@@ -538,14 +538,59 @@ function avisoDisco() {
   const txt = e.disco_erro ? (e.disco_erro.includes('não está ligado') ? 'O disco das cópias não estava ligado na última cópia.' : 'A última cópia para o disco externo falhou.') : 'Há mais de 2 dias que não se faz cópia para o disco externo.';
   return `<a class="cartao clic aviso-disco" href="#definicoes"><span><b>${txt}</b><span class="meta">Confirma que o disco está ligado à corrente e ao portátil. A cópia seguinte é às 03:30.</span></span><span aria-hidden="true">›</span></a>`;
 }
+// ---------- ordem das rotinas ----------
+let ordenando = false;
+function ordenarRotinas() { S.rotinas.sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0) || a.nome.localeCompare(b.nome)); }
+const proximaOrdem = () => Math.max(-1, ...S.rotinas.map(r => r.ordem ?? 0)) + 1;
+function gravarOrdem(ids) {
+  const mapa = new Map(S.rotinas.map(r => [r.id, r]));
+  ids.forEach((id, k) => { const r = mapa.get(id); if (r && r.ordem !== k) { r.ordem = k; guardar('PUT', 'rotinas/' + r.id, r).catch(() => aviso('Não consegui guardar a ordem')); } });
+  ordenarRotinas();
+}
+function linhaOrdenar(r, k, n) {
+  return `<div class="rot-linha ordenar" data-id="${esc(r.id)}"><span class="pega" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 6h2v2H8zM14 6h2v2h-2zM8 11h2v2H8zM14 11h2v2h-2zM8 16h2v2H8zM14 16h2v2h-2z"/></svg></span>
+    <div class="info"><b>${esc(r.nome)}</b></div>
+    <button class="btn lig" data-a="rotOrdemMover" data-d="-1" aria-label="Subir" ${k ? '' : 'disabled'}>↑</button><button class="btn lig" data-a="rotOrdemMover" data-d="1" aria-label="Descer" ${k < n - 1 ? '' : 'disabled'}>↓</button></div>`;
+}
 function vRotinas() {
-  return avisoDisco() + `<div class="topo"><div><h1>Rotinas</h1><p>${S.rotinas.length} ${S.rotinas.length === 1 ? 'rotina' : 'rotinas'}, sem limite</p></div><a class="btn pri" href="#rotina/nova">Nova rotina</a></div>
-    ${S.rotinas.length ? `<div class="lista-rot">${S.rotinas.map(cartaoRotina).join('')}</div>` : semRotinas()}`;
+  if (S.rotinas.length < 2) ordenando = false;
+  const botoes = ordenando ? '<button class="btn pri" data-a="rotOrdenar">Concluído</button>'
+    : `${S.rotinas.length > 1 ? '<button class="btn lig" data-a="rotOrdenar">Ordenar</button>' : ''}<a class="btn pri" href="#rotina/nova">Nova rotina</a>`;
+  return avisoDisco() + `<div class="topo"><div><h1>Rotinas</h1><p>${ordenando ? 'Arrasta pela pega ou usa as setas' : `${S.rotinas.length} ${S.rotinas.length === 1 ? 'rotina' : 'rotinas'}, sem limite`}</p></div><div class="linha-btn">${botoes}</div></div>
+    ${S.rotinas.length ? `<div class="lista-rot${ordenando ? ' a-ordenar' : ''}">${ordenando ? S.rotinas.map((r, k) => linhaOrdenar(r, k, S.rotinas.length)).join('') : S.rotinas.map(cartaoRotina).join('')}</div>` : semRotinas()}`;
+}
+// arrastar (dedo ou rato) pela pega
+{
+  let arr = null;
+  document.addEventListener('pointerdown', ev => {
+    const pega = ev.target.closest('.a-ordenar .pega'); if (!pega) return;
+    ev.preventDefault();
+    const linha = pega.closest('.rot-linha');
+    arr = { linha, lista: linha.parentElement, id: ev.pointerId, ordemInicial: [...linha.parentElement.children].map(l => l.dataset.id) };
+    linha.classList.add('a-arrastar'); pega.setPointerCapture(ev.pointerId);
+  });
+  document.addEventListener('pointermove', ev => {
+    if (!arr || ev.pointerId !== arr.id) return;
+    const outras = [...arr.lista.children].filter(l => l !== arr.linha);
+    const antes = outras.find(l => { const b = l.getBoundingClientRect(); return ev.clientY < b.top + b.height / 2; });
+    if (antes) { if (arr.linha.nextElementSibling !== antes) arr.lista.insertBefore(arr.linha, antes); }
+    else if (arr.lista.lastElementChild !== arr.linha) arr.lista.appendChild(arr.linha);
+    // deslocar a página quando se arrasta perto das margens
+    if (ev.clientY < 80) scrollBy(0, -8); else if (ev.clientY > innerHeight - 120) scrollBy(0, 8);
+  });
+  const largar = ev => {
+    if (!arr || ev.pointerId !== arr.id) return;
+    const ids = [...arr.lista.children].map(l => l.dataset.id), mudou = ids.join() !== arr.ordemInicial.join();
+    arr.linha.classList.remove('a-arrastar'); arr = null;
+    if (mudou) { gravarOrdem(ids); render(); }
+  };
+  document.addEventListener('pointerup', largar);
+  document.addEventListener('pointercancel', largar);
 }
 function vRotina(id) {
   if (!rotEd || rotEd.id !== id && !(id === 'nova' && rotEd.nova)) {
     const r = S.rotinas.find(x => x.id === id);
-    rotEd = r ? copia(r) : { id: uid(), nova: true, nome: '', notas: '', exercicios: [], ordem: S.rotinas.length };
+    rotEd = r ? copia(r) : { id: uid(), nova: true, nome: '', notas: '', exercicios: [], ordem: proximaOrdem() };
   }
   const r = rotEd;
   return `<div class="topo"><h1>${r.nova ? 'Nova rotina' : 'Editar rotina'}</h1><div class="linha-btn"><button class="btn lig" data-a="rotCancelar">Cancelar</button><button class="btn pri" data-a="rotGuardar">Guardar</button></div></div>
@@ -1048,6 +1093,7 @@ function render() {
   const id = arg ? decodeURIComponent(arg) : '';
   document.querySelectorAll('.nav a').forEach(a => a.classList.toggle('on', a.dataset.v === (v in SECAO ? SECAO[v] : 'treino')));
   if (v !== 'rotina') rotEd = null;
+  if (v !== 'rotinas') ordenando = false;
   const html = { treino: vTreino, rotinas: vRotinas, rotina: () => vRotina(id), historico: vHistorico, treinoH: () => vTreinoH(id), progresso: vProgresso, exercicios: vExercicios, exercicio: () => vExercicio(id), medidas: vMedidas, definicoes: vDefinicoes, perfil: vPerfil, contas: vContas, bemvindo: vBemvindo }[v] || vTreino;
   const faixa = S.ativo && !edicao && v !== 'treino' ? `<a class="em-curso" href="#treino"><span>Treino em curso: <b>${esc(S.ativo.nome)}</b></span><span class="relogio" id="relogio2">${fmtRelogio(Date.now() - S.ativo.inicio)}</span></a>` : '';
   vista.innerHTML = faixa + html();
@@ -1112,7 +1158,7 @@ function irSecaoAnimado(v) {
   const por = (x, op) => { vista.style.transform = x ? `translateX(${x}px)` : ''; vista.style.opacity = op == null ? '' : op; };
   vista.addEventListener('touchstart', ev => {
     const t = ev.target;
-    if (ev.touches.length !== 1 || fecharModal || t.closest('input,textarea,select,.tabs,.scroll,.fig,.series,.filtros,.cal-grelha') || PRINCIPAIS.indexOf(secaoAtual()) < 0) { x0 = null; return; }
+    if (ev.touches.length !== 1 || fecharModal || t.closest('input,textarea,select,.tabs,.scroll,.fig,.series,.filtros,.cal-grelha,.a-ordenar') || PRINCIPAIS.indexOf(secaoAtual()) < 0) { x0 = null; return; }
     x0 = ultX = ev.touches[0].clientX; y0 = ev.touches[0].clientY; t0 = ultT = Date.now(); dx = 0; vel = 0; modo = null;
     vista.getAnimations?.().forEach(a => a.cancel());
   }, { passive: true });
@@ -1155,6 +1201,13 @@ function irSecaoAnimado(v) {
 // ---------- ações ----------
 const A = {
   vazio: () => comecar(null),
+  rotOrdenar: () => { ordenando = !ordenando; render(); },
+  rotOrdemMover(el) {
+    const id = el.closest('[data-id]').dataset.id, ids = S.rotinas.map(r => r.id), k = ids.indexOf(id), j = k + +el.dataset.d;
+    if (j < 0 || j >= ids.length) return;
+    [ids[k], ids[j]] = [ids[j], ids[k]]; gravarOrdem(ids); render();
+    vista.querySelector(`.rot-linha[data-id="${CSS.escape(id)}"] [data-d="${el.dataset.d}"]:not([disabled])`)?.focus();
+  },
   aplicarSug(el) { const e = T().exercicios[el.closest('[data-i]').dataset.i]; e.sugKg = +el.dataset.kg; mudou(); render(); },
   fecharDica(el) { const e = T().exercicios[el.closest('[data-i]').dataset.i]; e[el.dataset.k] = true; mudou(); render(); },
   addAquec(el) { const e = T().exercicios[el.closest('[data-i]').dataset.i], aq = aquecimento(e); if (aq) e.series.unshift(...aq); mudou(); render(); },
@@ -1323,7 +1376,7 @@ const A = {
   },
   async paraRotina(el) {
     const t = S.treinos.find(x => x.id === el.dataset.id);
-    const doc = { id: uid(), nome: t.nome, notas: '', ordem: S.rotinas.length, exercicios: t.exercicios.map(e => ({ exId: e.exId, series: e.series.filter(s => s.tipo !== 'A').length || e.series.length, reps: String(e.series.at(-1).reps ?? e.series.at(-1).seg ?? ''), kg: e.series.at(-1).kg ?? null, descanso: e.descanso ?? 90, ss: e.ss || null })) };
+    const doc = { id: uid(), nome: t.nome, notas: '', ordem: proximaOrdem(), exercicios: t.exercicios.map(e => ({ exId: e.exId, series: e.series.filter(s => s.tipo !== 'A').length || e.series.length, reps: String(e.series.at(-1).reps ?? e.series.at(-1).seg ?? ''), kg: e.series.at(-1).kg ?? null, descanso: e.descanso ?? 90, ss: e.ss || null })) };
     try { await guardar('PUT', 'rotinas/' + doc.id, doc); } catch { return; }
     S.rotinas.push(doc); ir('#rotina/' + doc.id);
   },
@@ -1338,10 +1391,10 @@ const A = {
     if (!r.nome) return aviso('Dá um nome à rotina');
     delete r.nova;
     try { await guardar('PUT', 'rotinas/' + r.id, r); } catch { return; }
-    S.rotinas = S.rotinas.filter(x => x.id !== r.id).concat(r); rotEd = null; aviso('Rotina guardada'); voltar('#rotinas');
+    { const k = S.rotinas.findIndex(x => x.id === r.id); if (k >= 0) S.rotinas[k] = r; else S.rotinas.push(r); } ordenarRotinas(); rotEd = null; aviso('Rotina guardada'); voltar('#rotinas');
   },
   async rotDuplicar() {
-    const r = copia(rotEd); r.id = uid(); r.nome += ' (cópia)'; r.ordem = S.rotinas.length; delete r.nova;
+    const r = copia(rotEd); r.id = uid(); r.nome += ' (cópia)'; r.ordem = proximaOrdem(); delete r.nova;
     try { await guardar('PUT', 'rotinas/' + r.id, r); } catch { return; }
     S.rotinas.push(r); rotEd = null; ir('#rotina/' + r.id);
   },

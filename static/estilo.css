@@ -369,3 +369,15 @@ tr.extra td{padding-top:0;font:400 12px var(--m);color:var(--sub);text-align:lef
 .aviso{transition:opacity .3s var(--curva),transform .3s var(--curva)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 .aviso{transform:translate(-50%,10px)}.aviso.ver{transform:translateX(-50%)}
+
+/* ordenar rotinas */
+.a-ordenar .rot-linha{padding:10px 12px 10px 8px;background:var(--sup);transition:box-shadow .2s,background-color .2s}
+.a-ordenar .rot-linha .info b{font-size:16px}
+.a-ordenar .btn.lig{min-width:44px;padding:0;font-size:18px}
+.pega{display:grid;place-items:center;width:40px;height:44px;cursor:grab;touch-action:none;color:var(--sub);border-radius:8px}
+.pega svg{width:22px;height:22px;fill:currentColor}
+.pega:hover{background:var(--sup2);color:var(--ink)}
+.rot-linha.a-arrastar{position:relative;z-index:2;background:var(--bg);box-shadow:0 8px 24px rgb(0 0 0 / .18);border-radius:10px;cursor:grabbing}
+.rot-linha.a-arrastar .pega{cursor:grabbing;color:var(--acc)}
+.a-ordenar .pega{order:-3;flex:none}
+@media(max-width:520px){.a-ordenar .rot-linha{flex-wrap:nowrap}.a-ordenar .rot-linha .info{flex-basis:auto}}
