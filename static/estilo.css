@@ -1,4 +1,5 @@
-/* DIREÇÃO (redesenho 2026-12)
+/* LETRA (2026-12-09, escolha dela "Industrial"): Chakra Petch nos títulos (maiúsculas, +0.04em), IBM Plex Sans no texto, IBM Plex Mono nos números; Archivo só no logótipo
+   DIREÇÃO (redesenho 2026-12)
    PRODUTO     registo pessoal de treinos em casa com halteres, feito no telemóvel entre séries
    CARÁCTER    firme, analógica, com garra
    MUNDO       o canto de treino em casa: tapete de borracha, discos de ferro, giz e um caderno de registo
@@ -6,11 +7,16 @@
                e o gráfico de cada exercício (linha laranja, recorde a dourado)
    ASSINATURA  os exercícios numerados como num caderno (01, 02…) e o disco de ferro laranja do logótipo
    CORES       borracha/papel neutros; laranja de sinal = ação, seleção e série feita; dourado = só recordes
-   LETRA       Archivo larga para títulos, Archivo normal para texto, JetBrains Mono para números */
+   LETRA       ver a linha LETRA no topo */
 
 @font-face{font-family:"Archivo";font-weight:100 900;font-stretch:62% 125%;font-display:swap;src:url(/fonts/archivo.woff2) format("woff2-variations"),url(/fonts/archivo.woff2) format("woff2")}
-@font-face{font-family:"JetBrains Mono";font-weight:400;font-display:swap;src:url(/fonts/jetbrains-mono-400.woff2) format("woff2")}
-@font-face{font-family:"JetBrains Mono";font-weight:500;font-display:swap;src:url(/fonts/jetbrains-mono-500.woff2) format("woff2")}
+@font-face{font-family:"Chakra Petch";font-weight:600;font-display:swap;src:url(/fonts/chakra-petch-600.woff2) format("woff2")}
+@font-face{font-family:"Chakra Petch";font-weight:700;font-display:swap;src:url(/fonts/chakra-petch-700.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Sans";font-weight:400;font-display:swap;src:url(/fonts/ibm-plex-sans-400.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Sans";font-weight:500;font-display:swap;src:url(/fonts/ibm-plex-sans-500.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Sans";font-weight:600;font-display:swap;src:url(/fonts/ibm-plex-sans-600.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Mono";font-weight:400;font-display:swap;src:url(/fonts/ibm-plex-mono-400.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Mono";font-weight:500;font-display:swap;src:url(/fonts/ibm-plex-mono-500.woff2) format("woff2")}
 
 :root{
   color-scheme:light dark;
@@ -33,9 +39,10 @@
   /* nomes antigos usados pelo app.js */
   --azul:var(--acc);--azul-f:var(--acc-f);--verm:var(--ouro-t);--verm-f:var(--ouro);--ok:var(--acc);
   --curva:cubic-bezier(.2,.7,.2,1);
-  --d:"Archivo",system-ui,sans-serif;
-  --s:"Archivo",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-  --m:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --d:"Chakra Petch","IBM Plex Sans",system-ui,sans-serif;
+  --s:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --m:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --logo:"Archivo",system-ui,sans-serif;
   --t:var(--d);
 }
 *{box-sizing:border-box;min-width:0}
@@ -43,9 +50,9 @@
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--s);overflow-x:clip;-webkit-tap-highlight-color:transparent;font-variant-numeric:tabular-nums}
 button,input,select,textarea{font:inherit;color:inherit}
-h1,h2,h3{font-family:var(--d);font-stretch:125%;font-weight:600;line-height:1.1;margin:0}
-h1{font-size:clamp(28px,7vw,40px);letter-spacing:-.02em}
-h2{font-size:22px;letter-spacing:-.01em}
+h1,h2,h3{font-family:var(--d);font-weight:600;line-height:1.1;margin:0;text-transform:uppercase;letter-spacing:.04em}
+h1{font-size:clamp(30px,8vw,44px);font-weight:700;letter-spacing:.03em}
+h2{font-size:22px}
 h3{font-size:18px}
 a{color:var(--acc)}
 ::selection{background:var(--acc);color:var(--acc-ink)}
@@ -63,7 +70,7 @@ main{padding:24px max(16px,env(safe-area-inset-left)) calc(120px + env(safe-area
 @media(min-width:900px){
   .app{grid-template-columns:240px 1fr}
   .nav{position:sticky;top:0;inset:auto;height:100vh;display:flex;flex-direction:column;gap:4px;border-top:0;border-right:1px solid var(--linha);padding:24px 16px}
-  .nav .marca{display:flex;align-items:center;gap:12px;font:600 22px/1 var(--d);font-stretch:125%;letter-spacing:-.01em;padding:0 8px 24px}
+  .nav .marca{display:flex;align-items:center;gap:12px;font:600 22px/1 var(--logo);font-stretch:125%;letter-spacing:-.01em;padding:0 8px 24px}
   .nav .marca svg{width:32px;height:32px}
   .nav a{flex-direction:row;justify-content:flex-start;gap:12px;min-height:40px;padding:8px 12px;border-radius:8px;font-size:15px}
   .nav a:hover{background:var(--sup2);color:var(--ink)}
@@ -97,7 +104,7 @@ main{padding:24px max(16px,env(safe-area-inset-left)) calc(120px + env(safe-area
 .cartao{background:var(--sup);border:1px solid var(--linha);border-radius:14px;padding:20px;margin-bottom:16px}
 .cartao.clic{cursor:pointer;transition:border-color .15s}
 .cartao.clic:hover{border-color:var(--neutro)}
-.cartao h3{font-size:17px;font-stretch:100%;letter-spacing:0;margin-bottom:8px}
+.cartao h3{font-size:17px;letter-spacing:.03em;margin-bottom:8px}
 .meta{color:var(--sub);font-size:14px;line-height:1.5}
 .meta b{color:var(--ink);font-weight:500;font-family:var(--m);font-size:13px}
 .grelha{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:16px}
@@ -112,7 +119,7 @@ main{padding:24px max(16px,env(safe-area-inset-left)) calc(120px + env(safe-area
 /* treino em curso: a folha de séries */
 .cabeca-treino{position:sticky;top:0;z-index:10;background:var(--bg);margin:-20px -16px 16px;padding:12px 16px;border-bottom:1px solid var(--linha);display:flex;align-items:center;gap:12px}
 @media(min-width:900px){.cabeca-treino{margin:-40px -48px 24px;padding:16px 48px}}
-.cabeca-treino .nome{flex:1;font:600 20px/1.2 var(--d);font-stretch:125%;border:0;background:none;padding:4px 0;width:100%;border-radius:4px}
+.cabeca-treino .nome{flex:1;font:600 18px/1.2 var(--d);text-transform:uppercase;letter-spacing:.03em;text-overflow:ellipsis;border:0;background:none;padding:4px 0;width:100%;border-radius:4px}
 .relogio{font:500 18px var(--m);color:var(--sub);white-space:nowrap}
 .resumo-vivo{display:flex;margin-bottom:8px;color:var(--sub);font-size:13px}
 .resumo-vivo>div{flex:1;padding:0 12px;border-left:1px solid var(--linha)}
@@ -196,7 +203,7 @@ tr.feito .marcar svg{stroke:var(--acc-ink)}
 .numeros{display:grid;grid-template-columns:repeat(auto-fit,minmax(5em,1fr));gap:20px 0;margin:8px 0 40px}
 .numeros div{padding:0 12px;border-left:1px solid var(--linha)}
 .numeros div:first-child{padding-left:0;border-left:0}
-.numeros b{display:block;font:500 clamp(26px,7vw,40px)/1.1 var(--m);color:var(--ink);margin-bottom:4px;letter-spacing:-.02em}
+.numeros b{display:block;font:600 clamp(28px,7.5vw,42px)/1.1 var(--d);color:var(--ink);margin-bottom:4px;font-variant-numeric:tabular-nums}
 .numeros span{font-size:13px;color:var(--sub)}
 .semanas{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:8px;align-items:end;height:160px;padding-top:20px}
 .semanas .col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px}
@@ -261,7 +268,7 @@ tr.feito .marcar svg{stroke:var(--acc-ink)}
 .em-curso .relogio{color:var(--ink);font:500 15px var(--m)}
 .caixa ol{padding-left:20px;margin:8px 0 12px}
 .caixa ol li{margin:4px 0}
-.caixa h3{margin:20px 0 8px;font-size:16px;font-stretch:100%}
+.caixa h3{margin:20px 0 8px;font-size:16px}
 .caixa .fechar{float:right;margin:-8px -8px 8px 12px}
 .caixa h2{overflow-wrap:anywhere}
 
