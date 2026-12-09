@@ -207,6 +207,13 @@ class Pedido(BaseHTTPRequestHandler):
                 "application/json; charset=utf-8",
                 {"Content-Disposition": f'attachment; filename="{nome}"'},
             )
+        if partes == ["api", "copias"]:
+            try:
+                estado = json.loads((DADOS / "estado-copias.json").read_text())
+            except (OSError, ValueError):
+                estado = {}
+            estado["fora_configurada"] = bool(os.environ.get("TREINOS_COPIA_GIT"))
+            return self.responder(200, estado)
         if partes == ["api", "saude"]:
             return self.responder(200, {"ok": True})
         self.responder(404, {"erro": "Não encontrado"})
