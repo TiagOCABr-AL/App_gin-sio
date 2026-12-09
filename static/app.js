@@ -773,24 +773,46 @@ const A = {
     S.ativo = null; pararDescanso(); clearTimeout(tAtivo); guardar('DELETE', 'ativo').catch(() => {}); render();
   },
   async terminar() {
-    const t = S.ativo, final = copia(t);
-    final.exercicios = final.exercicios.map(e => ({ ...e, series: e.series.filter(s => s.feito) })).filter(e => e.series.length);
-    normalizarSS(final.exercicios);
-    if (!final.exercicios.length) return aviso('Marca pelo menos uma série como feita (botão ✓)');
-    final.fim = Date.now();
+    const t = S.ativo;
+    const preenchida = s => !s.feito && ['kg', 'reps', 'seg', 'km', 'min'].some(f => s[f] != null);
+    const nPreench = t.exercicios.reduce((a, e) => a + e.series.filter(preenchida).length, 0);
+    const nFeitas = t.exercicios.reduce((a, e) => a + e.series.filter(s => s.feito).length, 0);
+    let escolha = null;
+    if (!nFeitas) {
+      const ops = [];
+      if (nPreench) ops.push(['marcar', nPreench === 1 ? 'Marcar a série preenchida como feita e guardar' : `Marcar as ${nPreench} séries preenchidas como feitas e guardar`]);
+      ops.push(['vazio', 'Guardar só a duração, sem séries'], ['descartar', 'Descartar o treino', 'perigo']);
+      escolha = await opcoes('Não marcaste nenhuma série', ops);
+      if (!escolha) return;
+      if (escolha === 'descartar') return A.descartar();
+    }
+    const construir = marcar => {
+      const f = copia(t);
+      if (marcar) f.exercicios.forEach((e, i) => e.series.forEach((s, j) => {
+        if (!preenchida(s)) return;
+        for (const [c] of COLS[ex(e.exId).tipo] || COLS.kg) if (s[c] == null) { const p = placeholder(t.exercicios[i], j, c); if (p != null) s[c] = p; }
+        s.feito = true;
+      }));
+      f.exercicios = escolha === 'vazio' ? [] : f.exercicios.map(e => ({ ...e, series: e.series.filter(s => s.feito) })).filter(e => e.series.length);
+      normalizarSS(f.exercicios);
+      f.fim = Date.now();
+      return f;
+    };
+    let final = construir(escolha === 'marcar');
     const recs = recordes(final), { v, n } = estatTreino(final);
     const rot = S.rotinas.find(r => r.id === t.rotinaId);
-    const mudouRot = rot && JSON.stringify(rot.exercicios.map(e => [e.exId, +e.series, !!e.ss])) !== JSON.stringify(final.exercicios.map(e => [e.exId, e.series.length, !!e.ss]));
+    const mudouRot = rot && escolha !== 'vazio' && JSON.stringify(rot.exercicios.map(e => [e.exId, +e.series, !!e.ss])) !== JSON.stringify(final.exercicios.map(e => [e.exId, e.series.length, !!e.ss]));
     const ok = await modal(`<h2>Terminar treino</h2>
       <div class="numeros"><div><b>${fmtDur(final.fim - final.inicio)}</b><span>duração</span></div><div><b>${fmtKg(v)}</b><span>kg de volume</span></div><div><b>${n}</b><span>séries</span></div>${recs.size ? `<div><b style="color:var(--verm)">${recs.size}</b><span>${recs.size === 1 ? 'recorde' : 'recordes'}</span></div>` : ''}</div>
       ${recs.size ? `<p>Recordes: ${[...recs.keys()].map(i => esc(ex(final.exercicios[i].exId).nome)).join(', ')}.</p>` : ''}
-      ${t.exercicios.some(e => e.series.some(s => !s.feito)) ? '<p class="meta">As séries não marcadas não são guardadas.</p>' : ''}
+      ${escolha === 'vazio' ? '<p class="meta">O treino fica no histórico com a duração e as notas, sem séries.</p>' : nFeitas && nPreench ? `<label class="opcao"><input type="checkbox" id="t-preench"> Guardar também ${nPreench === 1 ? 'a série preenchida que não marcaste' : `as ${nPreench} séries preenchidas que não marcaste`}</label>` : t.exercicios.some(e => e.series.some(s => !s.feito)) ? '<p class="meta">As séries não marcadas não são guardadas.</p>' : ''}
       <label class="rotulo" for="t-notas">Notas do treino</label><textarea class="entrada" id="t-notas" rows="2" placeholder="Como correu?"></textarea>
       ${mudouRot ? `<label style="display:flex;gap:10px;align-items:center;margin-top:12px"><input type="checkbox" id="t-rot" style="width:22px;height:22px"> Atualizar a rotina "${esc(rot.nome)}" com estes exercícios e séries</label>` : ''}
       <div class="linha-btn" style="justify-content:flex-end;margin-top:18px"><button class="btn lig" data-r="0">Continuar a treinar</button><button class="btn pri" data-r="1">Guardar treino</button></div>`,
-      (c, f) => c.addEventListener('click', ev => { const b = ev.target.closest('[data-r]'); if (b) f(b.dataset.r === '1' ? { notas: $('#t-notas').value.trim(), rot: $('#t-rot')?.checked } : null); }));
+      (c, f) => c.addEventListener('click', ev => { const b = ev.target.closest('[data-r]'); if (b) f(b.dataset.r === '1' ? { notas: $('#t-notas').value.trim(), rot: $('#t-rot')?.checked, preench: $('#t-preench')?.checked } : null); }));
     if (!ok) return;
-    final.notas = ok.notas; final.prs = recs.size;
+    if (ok.preench) final = construir(true);
+    final.notas = ok.notas; final.prs = recordes(final).size;
     for (const e of final.exercicios) delete e.alvo;
     try { await guardar('PUT', 'treinos/' + final.id, final); } catch { return; }
     S.treinos.unshift(final); S.treinos.sort((a, b) => b.inicio - a.inicio);
@@ -799,7 +821,7 @@ const A = {
       guardar('PUT', 'rotinas/' + rot.id, rot).catch(() => {});
     }
     S.ativo = null; pararDescanso(); clearTimeout(tAtivo); guardar('DELETE', 'ativo').catch(() => {});
-    aviso(recs.size ? `Treino guardado, com ${recs.size} ${recs.size === 1 ? 'recorde' : 'recordes'}!` : 'Treino guardado');
+    aviso(final.prs ? `Treino guardado, com ${final.prs} ${final.prs === 1 ? 'recorde' : 'recordes'}!` : 'Treino guardado');
     location.hash = '#treinoH/' + final.id;
   },
   repetir: el => { const t = S.treinos.find(x => x.id === el.dataset.id); comecar({ nome: t.nome, rotinaId: t.rotinaId, exercicios: t.exercicios.map(e => ({ exId: e.exId, series: e.series.length, descanso: e.descanso, ss: e.ss || null })) }); },
