@@ -1,4 +1,4 @@
-# Treinos
+# BIGorna
 
 Aplicação pessoal para registar treinos de ginásio em casa: rotinas sem limite, supersets, registo de séries (peso, peso corporal com carga extra, repetições, tempo ou distância), histórico, recordes, gráficos de progresso e importação do histórico do Hevy.
 

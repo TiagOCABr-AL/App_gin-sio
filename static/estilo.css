@@ -309,3 +309,5 @@ tr.extra td{padding-top:0;font:400 12px var(--m);color:var(--sub);text-align:lef
 .cartao p.meta{margin:8px 0 0}
 .cartao.clic h3{margin-bottom:4px}
 .cartao.clic .lista-ex,.cartao.clic>.meta+*{margin-top:12px}
+.nome-app{font-weight:500}
+.nome-app b{font-weight:700;color:var(--acc)}

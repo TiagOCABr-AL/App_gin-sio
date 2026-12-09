@@ -904,7 +904,7 @@ function render() {
   if (v === 'medidas') desenharMedidas();
   if (PRINCIPAIS.includes(v)) vista.querySelector('.topo')?.insertAdjacentHTML('beforeend', '<a class="btn lig def-link" href="#definicoes" aria-label="Definições"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm8.4 2.1-1.9-.3a6.8 6.8 0 0 0-.7-1.6l1.1-1.6-1.9-1.9-1.6 1.1a6.8 6.8 0 0 0-1.6-.7l-.3-1.9h-2.8l-.3 1.9a6.8 6.8 0 0 0-1.6.7L7.2 5.2 5.3 7.1l1.1 1.6a6.8 6.8 0 0 0-.7 1.6l-1.9.3v2.8l1.9.3c.2.6.4 1.1.7 1.6l-1.1 1.6 1.9 1.9 1.6-1.1c.5.3 1 .5 1.6.7l.3 1.9h2.8l.3-1.9c.6-.2 1.1-.4 1.6-.7l1.6 1.1 1.9-1.9-1.1-1.6c.3-.5.5-1 .7-1.6l1.9-.3z"/></svg></a>');
   manterEcra();
-  document.title = (S.ativo && !edicao ? '● ' : '') + 'Treinos';
+  document.title = (S.ativo && !edicao ? '● ' : '') + 'BIGorna';
 }
 // Navegação: Rotinas é a base. As outras secções ficam por cima dela, por isso o "voltar"
 // do telemóvel leva sempre a Rotinas; os ecrãs de detalhe voltam ao ecrã de onde vieste.
