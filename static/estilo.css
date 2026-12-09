@@ -255,3 +255,19 @@ tr.feito .marcar svg{stroke:var(--acc-ink)}
 .caixa h3{margin:20px 0 8px;font-size:16px;font-stretch:100%}
 .caixa .fechar{float:right;margin:-8px -8px 8px 12px}
 .caixa h2{overflow-wrap:anywhere}
+
+/* funcionalidades 2: definições, medidas, navegação (a conversa de design pode restilizar) */
+.topo .def-link{margin-left:auto;align-self:flex-start;min-height:44px;width:44px;padding:0;color:var(--sub)}
+.topo .def-link svg{width:22px;height:22px;fill:currentColor}
+.cores{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px}
+.cor{width:44px;height:44px;border-radius:50%;border:2px solid var(--linha);background:var(--c);cursor:pointer;position:relative}
+.cor.on{outline:3px solid var(--ink);outline-offset:2px}
+.cor.outra{display:grid;place-items:center;background:conic-gradient(#d7263d,#c98a00,#2f9e44,#0e9f9a,#2563eb,#7b4fd6,#d6336c,#d7263d);overflow:hidden}
+.cor.outra input{opacity:0;width:100%;height:100%;cursor:pointer}
+.grelha-med{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,9.5em),1fr));gap:0 12px}
+.grelha-med .rotulo{margin-top:10px}
+.grelha-med .entrada{margin-top:4px}
+.med-resumo{display:flex;justify-content:space-between;align-items:center;gap:12px;color:inherit;text-decoration:none}
+.med-resumo b{display:block;font-size:18px}
+.med-reg{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.numeros b small{font-size:.5em;color:var(--sub);font-weight:500}
