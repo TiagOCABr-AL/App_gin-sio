@@ -13,7 +13,8 @@ const BIBLIOTECA = [
   ["aberturas-halteres", "Aberturas com halteres", "Peito", "Halteres", "kg"],
   ["supino-barra", "Supino com barra", "Peito", "Barra", "kg"],
   ["supino-inclinado-barra", "Supino inclinado com barra", "Peito", "Barra", "kg"],
-  ["flexoes", "Flexões", "Peito", "Peso corporal", "pc"],
+  ["flexoes", "Flexões", "Peito", "Peso corporal", "reps"],
+  ["flexoes-peso", "Flexões com peso", "Peito", "Peso corporal", "kg"],
   ["flexoes-joelhos", "Flexões com joelhos no chão", "Peito", "Peso corporal", "pc"],
   ["flexoes-inclinadas", "Flexões inclinadas (mãos elevadas)", "Peito", "Peso corporal", "pc"],
   ["pullover-halter", "Pullover com halter", "Peito", "Halteres", "kg"],
@@ -24,7 +25,8 @@ const BIBLIOTECA = [
   ["remada-halter", "Remada unilateral com halter", "Costas", "Halteres", "kg"],
   ["remada-curvada-halteres", "Remada curvada com halteres", "Costas", "Halteres", "kg"],
   ["remada-curvada-barra", "Remada curvada com barra", "Costas", "Barra", "kg"],
-  ["elevacoes", "Elevações na barra", "Costas", "Peso corporal", "pc"],
+  ["elevacoes", "Elevações na barra", "Costas", "Peso corporal", "reps"],
+  ["elevacoes-peso", "Elevações na barra com peso", "Costas", "Peso corporal", "kg"],
   ["elevacoes-assistidas", "Elevações assistidas com elástico", "Costas", "Elástico", "reps"],
   ["remada-invertida", "Remada invertida", "Costas", "Peso corporal", "pc"],
   ["puxada-elastico", "Puxada com elástico", "Costas", "Elástico", "reps"],
@@ -57,7 +59,8 @@ const BIBLIOTECA = [
   ["kickback", "Coice de tríceps (kickback)", "Tríceps", "Halteres", "kg"],
   ["testa-halteres", "Extensão deitada (testa) com halteres", "Tríceps", "Halteres", "kg"],
   ["fundos-banco", "Fundos no banco", "Tríceps", "Banco", "pc"],
-  ["flexoes-diamante", "Flexões diamante", "Tríceps", "Peso corporal", "pc"],
+  ["flexoes-diamante", "Flexões diamante", "Tríceps", "Peso corporal", "reps"],
+  ["flexoes-diamante-peso", "Flexões diamante com peso", "Tríceps", "Peso corporal", "kg"],
   ["extensao-triceps-elastico", "Extensão de tríceps com elástico", "Tríceps", "Elástico", "reps"],
   ["supino-fechado", "Supino pega fechada", "Tríceps", "Barra", "kg"],
   // Antebraço
@@ -123,7 +126,8 @@ const BIBLIOTECA = [
   ["turkish-get-up", "Turkish get-up", "Corpo inteiro", "Kettlebell", "kg"],
   ["man-maker", "Man maker com halteres", "Corpo inteiro", "Halteres", "kg"],
   // acrescentados a partir do histórico importado do Hevy
-  ["elevacoes-supinadas", "Elevações supinadas (chin-up)", "Costas", "Peso corporal", "pc"],
+  ["elevacoes-supinadas", "Elevações supinadas (chin-up)", "Costas", "Peso corporal", "reps"],
+  ["elevacoes-supinadas-peso", "Elevações supinadas com peso", "Costas", "Peso corporal", "kg"],
   ["elevacoes-atras", "Elevações atrás da cabeça", "Costas", "Peso corporal", "pc"],
   ["elevacoes-escapulares", "Elevações escapulares", "Costas", "Peso corporal", "pc"],
   ["remada-suspensao", "Remada baixa em suspensão", "Costas", "Suspensão", "pc"],
@@ -153,22 +157,23 @@ const ROTINAS_EXEMPLO = [
 ];
 
 // Nomes do Hevy (em inglês) e o exercício correspondente nesta aplicação.
-// As versões "(Weighted)" juntam-se ao mesmo exercício: a carga fica no campo +kg.
+// Elevações e flexões com peso são exercícios à parte; nos restantes, a versão "(Weighted)"
+// junta-se à versão sem carga e a carga fica no campo +kg.
 const HEVY = {
   "Assisted Pistol Squats": "pistol-assistido", "Behind The Head Pull Up": "elevacoes-atras",
   "Bent Over Row (Barbell)": "remada-curvada-barra", "Bent Over Row (Dumbbell)": "remada-curvada-halteres",
   "Bicep Curl (Barbell)": "curl-barra", "Bicep Curl (Dumbbell)": "curl-halteres", "Bicep Curl (Band)": "curl-elastico",
   "Bulgarian Split Squat (Dumbbell)": "agachamento-bulgaro", "Bulgarian Split Squat": "agachamento-bulgaro",
-  "Chest Fly (Dumbbell)": "aberturas-halteres", "Chin Up": "elevacoes-supinadas", "Chin Up (Weighted)": "elevacoes-supinadas",
+  "Chest Fly (Dumbbell)": "aberturas-halteres", "Chin Up": "elevacoes-supinadas", "Chin Up (Weighted)": "elevacoes-supinadas-peso",
   "Concentration Curl": "curl-concentrado", "Crunch": "abdominal-crunch", "Dead Hang": "suspensao-barra",
-  "Decline Push Up": "flexoes-declinadas", "Diamond Push Up": "flexoes-diamante", "Weighted Diamond Push Up": "flexoes-diamante",
+  "Decline Push Up": "flexoes-declinadas", "Diamond Push Up": "flexoes-diamante", "Weighted Diamond Push Up": "flexoes-diamante-peso",
   "Dumbbell Row": "remada-halter", "Good Morning (Barbell)": "good-morning-barra", "Hammer Curl (Dumbbell)": "curl-martelo",
   "Inverted Row": "remada-invertida", "Lateral Raise (Dumbbell)": "elevacao-lateral", "Lateral Raise (Band)": "elevacao-lateral-elastico",
   "Low Row (Suspension)": "remada-suspensao", "Lying Neck Curls": "pescoco-flexao", "Lying Neck Curls (Weighted)": "pescoco-flexao",
   "Lying Neck Extension": "pescoco-extensao", "Lying Neck Extension (Weighted)": "pescoco-extensao",
   "Overhead Press (Dumbbell)": "press-ombros-halteres", "Overhead Press (Barbell)": "press-militar-barra", "Arnold Press (Dumbbell)": "press-arnold",
-  "Pike Pushup": "flexoes-pike", "Plank": "prancha", "Pull Up": "elevacoes", "Pull Up (Weighted)": "elevacoes", "Pull Up (Assisted)": "elevacoes-assistidas",
-  "Push Up": "flexoes", "Push Up (Weighted)": "flexoes", "Push Up (Knees)": "flexoes-joelhos",
+  "Pike Pushup": "flexoes-pike", "Plank": "prancha", "Pull Up": "elevacoes", "Pull Up (Weighted)": "elevacoes-peso", "Pull Up (Assisted)": "elevacoes-assistidas",
+  "Push Up": "flexoes", "Push Up (Weighted)": "flexoes-peso", "Push Up (Knees)": "flexoes-joelhos",
   "Rear Delt Reverse Fly (Dumbbell)": "aberturas-invertidas", "Ring Dips": "fundos-argolas", "Chest Dip": "fundos-paralelas", "Bench Dip": "fundos-banco",
   "Romanian Deadlift (Barbell)": "peso-morto-romeno-barra", "Romanian Deadlift (Dumbbell)": "peso-morto-romeno-halteres", "Deadlift (Barbell)": "peso-morto-barra",
   "Russian Twist (Weighted)": "russian-twist", "Russian Twist (Bodyweight)": "russian-twist", "Scapular Pull Ups": "elevacoes-escapulares",
