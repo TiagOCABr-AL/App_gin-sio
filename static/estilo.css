@@ -68,8 +68,8 @@ a{color:var(--acc)}
 .nav a.on svg{fill:var(--acc)}
 main{padding:24px max(16px,env(safe-area-inset-left)) calc(120px + env(safe-area-inset-bottom));max-width:880px;width:100%;margin:0 auto;outline:none;counter-reset:ex}
 @media(min-width:900px){
-  .app{grid-template-columns:240px 1fr}
-  .nav{position:sticky;top:0;inset:auto;height:100vh;display:flex;flex-direction:column;gap:4px;border-top:0;border-right:1px solid var(--linha);padding:24px 16px}
+  .app{padding-left:240px}
+  .nav{position:fixed;top:0;left:0;bottom:0;width:240px;height:100vh;height:100dvh;overflow-y:auto;display:flex;flex-direction:column;gap:4px;border-top:0;border-right:1px solid var(--linha);padding:24px 16px}
   .nav .marca{display:flex;align-items:center;gap:12px;font:600 22px/1 var(--logo);font-stretch:125%;letter-spacing:-.01em;padding:0 8px 24px}
   .nav .marca svg{width:32px;height:32px}
   .nav a{flex-direction:row;justify-content:flex-start;gap:12px;min-height:40px;padding:8px 12px;border-radius:8px;font-size:15px}
@@ -357,7 +357,7 @@ tr.extra td{padding-top:0;font:400 12px var(--m);color:var(--sub);text-align:lef
 /* movimento: deslizar entre secções e janelas mais suaves */
 #vista{touch-action:pan-y;position:relative;z-index:0}
 .nav{z-index:30}
-.app{overflow-x:clip}
+@media(max-width:899px){.app{overflow-x:clip}}
 @keyframes fundo-entra{from{opacity:0}}
 @keyframes folha-entra{from{transform:translateY(40px);opacity:0}}
 @keyframes folha-entra-c{from{transform:translateY(12px) scale(.98);opacity:0}}

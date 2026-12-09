@@ -1,6 +1,6 @@
 // Service worker: permite instalar a aplicação e abri-la mesmo com a rede lenta.
 // Os dados (/api/) vão sempre ao servidor; o resto usa a rede e, se falhar, a cópia guardada.
-const CACHE = 'treinos-v10';
+const CACHE = 'treinos-v11';
 const FICHEIROS = ['/', '/index.html', '/estilo.css', '/app.js', '/biblioteca.js', '/manifest.webmanifest', '/icone.svg', '/icone-192.png', '/icone-512.png',
   '/fonts/archivo.woff2', '/fonts/chakra-petch-600.woff2', '/fonts/chakra-petch-700.woff2', '/fonts/ibm-plex-sans-400.woff2', '/fonts/ibm-plex-sans-500.woff2', '/fonts/ibm-plex-sans-600.woff2', '/fonts/ibm-plex-mono-400.woff2', '/fonts/ibm-plex-mono-500.woff2'];
 self.addEventListener('install', ev => { ev.waitUntil(caches.open(CACHE).then(c => c.addAll(FICHEIROS)).catch(() => {}).then(() => self.skipWaiting())); });
