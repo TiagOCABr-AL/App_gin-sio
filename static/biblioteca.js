@@ -1,9 +1,10 @@
 // Biblioteca de exercícios incluída na aplicação.
-// tipo: "kg" = peso e repetições, "reps" = só repetições,
+// tipo: "kg" = peso e repetições, "pc" = peso corporal com carga extra opcional,
+//       "reps" = só repetições (elásticos),
 //       "tempo" = duração em segundos, "dist" = distância e tempo.
 // Os exercícios que criares na aplicação ficam na base de dados, não aqui.
-const GRUPOS = ["Peito", "Costas", "Ombros", "Bíceps", "Tríceps", "Antebraço", "Quadríceps", "Posteriores", "Glúteos", "Gémeos", "Abdominais", "Cardio", "Corpo inteiro"];
-const EQUIPAMENTOS = ["Halteres", "Barra", "Kettlebell", "Elástico", "Peso corporal", "Banco", "Máquina", "Polia", "Outro"];
+const GRUPOS = ["Peito", "Costas", "Ombros", "Bíceps", "Tríceps", "Antebraço", "Quadríceps", "Posteriores", "Glúteos", "Gémeos", "Abdominais", "Pescoço", "Cardio", "Corpo inteiro", "Outro"];
+const EQUIPAMENTOS = ["Halteres", "Barra", "Kettlebell", "Elástico", "Peso corporal", "Banco", "Suspensão", "Máquina", "Polia", "Outro"];
 
 const BIBLIOTECA = [
   // Peito
@@ -12,24 +13,24 @@ const BIBLIOTECA = [
   ["aberturas-halteres", "Aberturas com halteres", "Peito", "Halteres", "kg"],
   ["supino-barra", "Supino com barra", "Peito", "Barra", "kg"],
   ["supino-inclinado-barra", "Supino inclinado com barra", "Peito", "Barra", "kg"],
-  ["flexoes", "Flexões", "Peito", "Peso corporal", "reps"],
-  ["flexoes-joelhos", "Flexões com joelhos no chão", "Peito", "Peso corporal", "reps"],
-  ["flexoes-inclinadas", "Flexões inclinadas (mãos elevadas)", "Peito", "Peso corporal", "reps"],
+  ["flexoes", "Flexões", "Peito", "Peso corporal", "pc"],
+  ["flexoes-joelhos", "Flexões com joelhos no chão", "Peito", "Peso corporal", "pc"],
+  ["flexoes-inclinadas", "Flexões inclinadas (mãos elevadas)", "Peito", "Peso corporal", "pc"],
   ["pullover-halter", "Pullover com halter", "Peito", "Halteres", "kg"],
   ["press-peito-elastico", "Press de peito com elástico", "Peito", "Elástico", "reps"],
   ["aberturas-elastico", "Aberturas com elástico", "Peito", "Elástico", "reps"],
-  ["fundos-paralelas", "Fundos nas paralelas", "Peito", "Peso corporal", "reps"],
+  ["fundos-paralelas", "Fundos nas paralelas", "Peito", "Peso corporal", "pc"],
   // Costas
   ["remada-halter", "Remada unilateral com halter", "Costas", "Halteres", "kg"],
   ["remada-curvada-halteres", "Remada curvada com halteres", "Costas", "Halteres", "kg"],
   ["remada-curvada-barra", "Remada curvada com barra", "Costas", "Barra", "kg"],
-  ["elevacoes", "Elevações na barra", "Costas", "Peso corporal", "reps"],
+  ["elevacoes", "Elevações na barra", "Costas", "Peso corporal", "pc"],
   ["elevacoes-assistidas", "Elevações assistidas com elástico", "Costas", "Elástico", "reps"],
-  ["remada-invertida", "Remada invertida", "Costas", "Peso corporal", "reps"],
+  ["remada-invertida", "Remada invertida", "Costas", "Peso corporal", "pc"],
   ["puxada-elastico", "Puxada com elástico", "Costas", "Elástico", "reps"],
   ["remada-elastico", "Remada com elástico", "Costas", "Elástico", "reps"],
   ["peso-morto-barra", "Peso morto com barra", "Costas", "Barra", "kg"],
-  ["superman", "Superman", "Costas", "Peso corporal", "reps"],
+  ["superman", "Superman", "Costas", "Peso corporal", "pc"],
   ["remada-kettlebell", "Remada com kettlebell", "Costas", "Kettlebell", "kg"],
   ["puxada-polia", "Puxada na polia alta", "Costas", "Polia", "kg"],
   // Ombros
@@ -42,7 +43,7 @@ const BIBLIOTECA = [
   ["elevacao-lateral-elastico", "Elevação lateral com elástico", "Ombros", "Elástico", "reps"],
   ["face-pull-elastico", "Face pull com elástico", "Ombros", "Elástico", "reps"],
   ["pull-apart-elastico", "Afastamento com elástico (pull-apart)", "Ombros", "Elástico", "reps"],
-  ["flexoes-pike", "Flexões pike", "Ombros", "Peso corporal", "reps"],
+  ["flexoes-pike", "Flexões pike", "Ombros", "Peso corporal", "pc"],
   ["press-kettlebell", "Press com kettlebell", "Ombros", "Kettlebell", "kg"],
   // Bíceps
   ["curl-halteres", "Curl de bíceps com halteres", "Bíceps", "Halteres", "kg"],
@@ -55,8 +56,8 @@ const BIBLIOTECA = [
   ["extensao-triceps-halter", "Extensão de tríceps acima da cabeça", "Tríceps", "Halteres", "kg"],
   ["kickback", "Coice de tríceps (kickback)", "Tríceps", "Halteres", "kg"],
   ["testa-halteres", "Extensão deitada (testa) com halteres", "Tríceps", "Halteres", "kg"],
-  ["fundos-banco", "Fundos no banco", "Tríceps", "Banco", "reps"],
-  ["flexoes-diamante", "Flexões diamante", "Tríceps", "Peso corporal", "reps"],
+  ["fundos-banco", "Fundos no banco", "Tríceps", "Banco", "pc"],
+  ["flexoes-diamante", "Flexões diamante", "Tríceps", "Peso corporal", "pc"],
   ["extensao-triceps-elastico", "Extensão de tríceps com elástico", "Tríceps", "Elástico", "reps"],
   ["supino-fechado", "Supino pega fechada", "Tríceps", "Barra", "kg"],
   // Antebraço
@@ -65,14 +66,14 @@ const BIBLIOTECA = [
   // Quadríceps
   ["agachamento-goblet", "Agachamento goblet", "Quadríceps", "Halteres", "kg"],
   ["agachamento-barra", "Agachamento com barra", "Quadríceps", "Barra", "kg"],
-  ["agachamento-livre", "Agachamento livre", "Quadríceps", "Peso corporal", "reps"],
+  ["agachamento-livre", "Agachamento livre", "Quadríceps", "Peso corporal", "pc"],
   ["agachamento-bulgaro", "Agachamento búlgaro", "Quadríceps", "Halteres", "kg"],
   ["lunge-halteres", "Afundos com halteres", "Quadríceps", "Halteres", "kg"],
-  ["lunge-livre", "Afundos", "Quadríceps", "Peso corporal", "reps"],
+  ["lunge-livre", "Afundos", "Quadríceps", "Peso corporal", "pc"],
   ["lunge-caminhar", "Afundos a caminhar", "Quadríceps", "Halteres", "kg"],
   ["step-up", "Subida ao banco (step-up)", "Quadríceps", "Halteres", "kg"],
   ["wall-sit", "Cadeira na parede", "Quadríceps", "Peso corporal", "tempo"],
-  ["agachamento-salto", "Agachamento com salto", "Quadríceps", "Peso corporal", "reps"],
+  ["agachamento-salto", "Agachamento com salto", "Quadríceps", "Peso corporal", "pc"],
   ["agachamento-elastico", "Agachamento com elástico", "Quadríceps", "Elástico", "reps"],
   ["leg-press", "Leg press", "Quadríceps", "Máquina", "kg"],
   ["extensao-pernas", "Extensão de pernas", "Quadríceps", "Máquina", "kg"],
@@ -81,13 +82,13 @@ const BIBLIOTECA = [
   ["peso-morto-romeno-barra", "Peso morto romeno com barra", "Posteriores", "Barra", "kg"],
   ["peso-morto-uma-perna", "Peso morto a uma perna", "Posteriores", "Halteres", "kg"],
   ["good-morning-elastico", "Good morning com elástico", "Posteriores", "Elástico", "reps"],
-  ["curl-femoral-bola", "Curl femoral na bola", "Posteriores", "Outro", "reps"],
+  ["curl-femoral-bola", "Curl femoral na bola", "Posteriores", "Outro", "pc"],
   ["curl-femoral-maquina", "Curl femoral", "Posteriores", "Máquina", "kg"],
   // Glúteos
   ["hip-thrust-halter", "Hip thrust com halter", "Glúteos", "Halteres", "kg"],
   ["hip-thrust-barra", "Hip thrust com barra", "Glúteos", "Barra", "kg"],
-  ["ponte-gluteos", "Ponte de glúteos", "Glúteos", "Peso corporal", "reps"],
-  ["ponte-uma-perna", "Ponte de glúteos a uma perna", "Glúteos", "Peso corporal", "reps"],
+  ["ponte-gluteos", "Ponte de glúteos", "Glúteos", "Peso corporal", "pc"],
+  ["ponte-uma-perna", "Ponte de glúteos a uma perna", "Glúteos", "Peso corporal", "pc"],
   ["kettlebell-swing", "Swing com kettlebell", "Glúteos", "Kettlebell", "kg"],
   ["abducao-elastico", "Abdução com elástico", "Glúteos", "Elástico", "reps"],
   ["passada-lateral-elastico", "Passada lateral com elástico", "Glúteos", "Elástico", "reps"],
@@ -95,17 +96,17 @@ const BIBLIOTECA = [
   ["agachamento-sumo", "Agachamento sumo", "Glúteos", "Halteres", "kg"],
   // Gémeos
   ["gemeos-pe", "Elevação de gémeos em pé", "Gémeos", "Halteres", "kg"],
-  ["gemeos-uma-perna", "Elevação de gémeos a uma perna", "Gémeos", "Peso corporal", "reps"],
+  ["gemeos-uma-perna", "Elevação de gémeos a uma perna", "Gémeos", "Peso corporal", "pc"],
   // Abdominais
   ["prancha", "Prancha", "Abdominais", "Peso corporal", "tempo"],
   ["prancha-lateral", "Prancha lateral", "Abdominais", "Peso corporal", "tempo"],
-  ["abdominal-crunch", "Abdominal (crunch)", "Abdominais", "Peso corporal", "reps"],
-  ["elevacao-pernas", "Elevação de pernas deitada", "Abdominais", "Peso corporal", "reps"],
-  ["bicicleta", "Abdominal bicicleta", "Abdominais", "Peso corporal", "reps"],
+  ["abdominal-crunch", "Abdominal (crunch)", "Abdominais", "Peso corporal", "pc"],
+  ["elevacao-pernas", "Elevação de pernas deitada", "Abdominais", "Peso corporal", "pc"],
+  ["bicicleta", "Abdominal bicicleta", "Abdominais", "Peso corporal", "pc"],
   ["russian-twist", "Russian twist", "Abdominais", "Halteres", "kg"],
-  ["dead-bug", "Dead bug", "Abdominais", "Peso corporal", "reps"],
+  ["dead-bug", "Dead bug", "Abdominais", "Peso corporal", "pc"],
   ["hollow-hold", "Hollow hold", "Abdominais", "Peso corporal", "tempo"],
-  ["mountain-climbers", "Mountain climbers", "Abdominais", "Peso corporal", "reps"],
+  ["mountain-climbers", "Mountain climbers", "Abdominais", "Peso corporal", "pc"],
   ["pallof-elastico", "Pallof press com elástico", "Abdominais", "Elástico", "reps"],
   // Cardio
   ["corrida", "Corrida", "Cardio", "Outro", "dist"],
@@ -114,13 +115,34 @@ const BIBLIOTECA = [
   ["passadeira", "Passadeira", "Cardio", "Máquina", "dist"],
   ["remo-maquina", "Remo (máquina)", "Cardio", "Máquina", "dist"],
   ["saltar-corda", "Saltar à corda", "Cardio", "Outro", "tempo"],
-  ["polichinelos", "Polichinelos", "Cardio", "Peso corporal", "reps"],
-  ["burpees", "Burpees", "Corpo inteiro", "Peso corporal", "reps"],
+  ["polichinelos", "Polichinelos", "Cardio", "Peso corporal", "pc"],
+  ["burpees", "Burpees", "Corpo inteiro", "Peso corporal", "pc"],
   // Corpo inteiro
   ["thruster-halteres", "Thruster com halteres", "Corpo inteiro", "Halteres", "kg"],
   ["clean-press-kettlebell", "Clean and press com kettlebell", "Corpo inteiro", "Kettlebell", "kg"],
   ["turkish-get-up", "Turkish get-up", "Corpo inteiro", "Kettlebell", "kg"],
   ["man-maker", "Man maker com halteres", "Corpo inteiro", "Halteres", "kg"],
+  // acrescentados a partir do histórico importado do Hevy
+  ["elevacoes-supinadas", "Elevações supinadas (chin-up)", "Costas", "Peso corporal", "pc"],
+  ["elevacoes-atras", "Elevações atrás da cabeça", "Costas", "Peso corporal", "pc"],
+  ["elevacoes-escapulares", "Elevações escapulares", "Costas", "Peso corporal", "pc"],
+  ["remada-suspensao", "Remada baixa em suspensão", "Costas", "Suspensão", "pc"],
+  ["encolhimento-halteres", "Encolhimento de ombros com halteres", "Costas", "Halteres", "kg"],
+  ["good-morning-barra", "Good morning com barra", "Posteriores", "Barra", "kg"],
+  ["flexoes-declinadas", "Flexões declinadas (pés elevados)", "Peito", "Peso corporal", "pc"],
+  ["fundos-argolas", "Fundos nas argolas", "Peito", "Suspensão", "pc"],
+  ["elevacao-lateral-inclinada", "Elevação lateral inclinada a um braço", "Ombros", "Halteres", "kg"],
+  ["extensao-triceps-um-braco", "Extensão de tríceps a um braço com halter", "Tríceps", "Halteres", "kg"],
+  ["testa-barra", "Extensão deitada (testa) com barra", "Tríceps", "Barra", "kg"],
+  ["curl-zottman", "Curl Zottman", "Bíceps", "Halteres", "kg"],
+  ["extensao-pulso-barra", "Extensão de pulso com barra", "Antebraço", "Barra", "kg"],
+  ["suspensao-barra", "Suspensão na barra (dead hang)", "Antebraço", "Peso corporal", "tempo"],
+  ["pistol-assistido", "Pistol squat assistido", "Quadríceps", "Peso corporal", "pc"],
+  ["sissy-squat", "Sissy squat", "Quadríceps", "Peso corporal", "pc"],
+  ["gemeos-barra", "Elevação de gémeos com barra", "Gémeos", "Barra", "kg"],
+  ["sit-up", "Abdominal completo (sit-up)", "Abdominais", "Peso corporal", "pc"],
+  ["pescoco-flexao", "Flexão do pescoço deitada", "Pescoço", "Peso corporal", "pc"],
+  ["pescoco-extensao", "Extensão do pescoço deitada", "Pescoço", "Peso corporal", "pc"],
 ].map(([id, nome, grupo, equip, tipo]) => ({ id: "b-" + id, nome, grupo, equip, tipo, base: true }));
 
 const ROTINAS_EXEMPLO = [
@@ -129,3 +151,36 @@ const ROTINAS_EXEMPLO = [
   { nome: "Superior", exs: [["b-supino-halteres", 4, "8"], ["b-remada-curvada-halteres", 4, "10"], ["b-press-ombros-halteres", 3, "10"], ["b-elevacao-lateral", 3, "12"], ["b-curl-halteres", 3, "12"], ["b-extensao-triceps-halter", 3, "12"]] },
   { nome: "Inferior", exs: [["b-agachamento-goblet", 4, "10"], ["b-peso-morto-romeno-halteres", 4, "10"], ["b-lunge-halteres", 3, "10"], ["b-hip-thrust-halter", 3, "12"], ["b-gemeos-pe", 3, "15"], ["b-prancha", 3, "45"]] },
 ];
+
+// Nomes do Hevy (em inglês) e o exercício correspondente nesta aplicação.
+// As versões "(Weighted)" juntam-se ao mesmo exercício: a carga fica no campo +kg.
+const HEVY = {
+  "Assisted Pistol Squats": "pistol-assistido", "Behind The Head Pull Up": "elevacoes-atras",
+  "Bent Over Row (Barbell)": "remada-curvada-barra", "Bent Over Row (Dumbbell)": "remada-curvada-halteres",
+  "Bicep Curl (Barbell)": "curl-barra", "Bicep Curl (Dumbbell)": "curl-halteres", "Bicep Curl (Band)": "curl-elastico",
+  "Bulgarian Split Squat (Dumbbell)": "agachamento-bulgaro", "Bulgarian Split Squat": "agachamento-bulgaro",
+  "Chest Fly (Dumbbell)": "aberturas-halteres", "Chin Up": "elevacoes-supinadas", "Chin Up (Weighted)": "elevacoes-supinadas",
+  "Concentration Curl": "curl-concentrado", "Crunch": "abdominal-crunch", "Dead Hang": "suspensao-barra",
+  "Decline Push Up": "flexoes-declinadas", "Diamond Push Up": "flexoes-diamante", "Weighted Diamond Push Up": "flexoes-diamante",
+  "Dumbbell Row": "remada-halter", "Good Morning (Barbell)": "good-morning-barra", "Hammer Curl (Dumbbell)": "curl-martelo",
+  "Inverted Row": "remada-invertida", "Lateral Raise (Dumbbell)": "elevacao-lateral", "Lateral Raise (Band)": "elevacao-lateral-elastico",
+  "Low Row (Suspension)": "remada-suspensao", "Lying Neck Curls": "pescoco-flexao", "Lying Neck Curls (Weighted)": "pescoco-flexao",
+  "Lying Neck Extension": "pescoco-extensao", "Lying Neck Extension (Weighted)": "pescoco-extensao",
+  "Overhead Press (Dumbbell)": "press-ombros-halteres", "Overhead Press (Barbell)": "press-militar-barra", "Arnold Press (Dumbbell)": "press-arnold",
+  "Pike Pushup": "flexoes-pike", "Plank": "prancha", "Pull Up": "elevacoes", "Pull Up (Weighted)": "elevacoes", "Pull Up (Assisted)": "elevacoes-assistidas",
+  "Push Up": "flexoes", "Push Up (Weighted)": "flexoes", "Push Up (Knees)": "flexoes-joelhos",
+  "Rear Delt Reverse Fly (Dumbbell)": "aberturas-invertidas", "Ring Dips": "fundos-argolas", "Chest Dip": "fundos-paralelas", "Bench Dip": "fundos-banco",
+  "Romanian Deadlift (Barbell)": "peso-morto-romeno-barra", "Romanian Deadlift (Dumbbell)": "peso-morto-romeno-halteres", "Deadlift (Barbell)": "peso-morto-barra",
+  "Russian Twist (Weighted)": "russian-twist", "Russian Twist (Bodyweight)": "russian-twist", "Scapular Pull Ups": "elevacoes-escapulares",
+  "Seated Palms Up Wrist Curl": "curl-pulso", "Seated Wrist Extension (Barbell)": "extensao-pulso-barra", "Shrug (Dumbbell)": "encolhimento-halteres",
+  "Side Plank": "prancha-lateral", "Single Arm Leaning Lateral Raise": "elevacao-lateral-inclinada",
+  "Single Arm Tricep Extension (Dumbbell)": "extensao-triceps-um-braco", "Sissy Squat (Weighted)": "sissy-squat", "Sissy Squat": "sissy-squat",
+  "Sit Up (Weighted)": "sit-up", "Sit Up": "sit-up", "Skullcrusher (Barbell)": "testa-barra", "Skullcrusher (Dumbbell)": "testa-halteres",
+  "Squat (Barbell)": "agachamento-barra", "Squat (Bodyweight)": "agachamento-livre", "Goblet Squat": "agachamento-goblet",
+  "Standing Calf Raise (Barbell)": "gemeos-barra", "Standing Calf Raise (Dumbbell)": "gemeos-pe", "Superman": "superman",
+  "Triceps Extension (Dumbbell)": "extensao-triceps-halter", "Triceps Kickback (Dumbbell)": "kickback", "Zottman Curl (Dumbbell)": "curl-zottman",
+  "Hip Thrust (Barbell)": "hip-thrust-barra", "Glute Bridge": "ponte-gluteos", "Lunge (Dumbbell)": "lunge-halteres", "Lunge": "lunge-livre",
+  "Bench Press (Dumbbell)": "supino-halteres", "Bench Press (Barbell)": "supino-barra", "Incline Bench Press (Dumbbell)": "supino-inclinado-halteres",
+  "Kettlebell Swing": "kettlebell-swing", "Leg Raise Parallel Bars": "elevacao-pernas", "Lying Leg Raise": "elevacao-pernas", "Mountain Climber": "mountain-climbers",
+  "Burpee": "burpees", "Jumping Jack": "polichinelos", "Jump Rope": "saltar-corda", "Running": "corrida", "Walking": "caminhada",
+};

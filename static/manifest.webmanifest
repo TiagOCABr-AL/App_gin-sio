@@ -1,14 +1,23 @@
 {
+  "id": "/",
   "name": "Treinos",
   "short_name": "Treinos",
+  "description": "Registo pessoal de treinos: rotinas, séries, histórico e progresso.",
   "lang": "pt-PT",
-  "start_url": "/",
+  "start_url": "/#treino",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#1d4ed8",
+  "orientation": "any",
+  "background_color": "#121110",
+  "theme_color": "#121110",
   "icons": [
-    { "src": "/icone-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/icone-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "/icone.svg", "sizes": "any", "type": "image/svg+xml" }
+    { "src": "/icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Começar treino", "url": "/#treino" },
+    { "name": "Histórico", "url": "/#historico" },
+    { "name": "Progresso", "url": "/#progresso" }
   ]
 }
