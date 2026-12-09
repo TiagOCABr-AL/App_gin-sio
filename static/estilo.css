@@ -311,3 +311,18 @@ tr.extra td{padding-top:0;font:400 12px var(--m);color:var(--sub);text-align:lef
 .cartao.clic .lista-ex,.cartao.clic>.meta+*{margin-top:12px}
 .nome-app{font-weight:500}
 .nome-app b{font-weight:700;color:var(--acc)}
+
+/* contas e perfil */
+.entrar .campos{text-align:left}
+.entrar .campos>.rotulo:first-child{margin-top:0}
+.entrar-tabs{margin:0 auto}
+.entrar .tabs[hidden],.entrar .tabs button[hidden]{display:none}
+.dica-campo{margin:6px 0 0;font-size:13px}
+.erro-entrar{color:var(--perigo);min-height:1.5em;margin:0}
+.grelha-perfil{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,14em),1fr));gap:0 16px}
+.grelha-perfil .rotulo{margin-top:12px}
+.grelha-perfil .entrada{margin-top:6px}
+.fim-perfil{justify-content:flex-end;margin:8px 0 24px}
+.conta-linha{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.conta-linha .linha-btn{margin-top:0}
+.senha-temp{font-family:var(--m);font-size:24px;letter-spacing:.04em;text-align:center;padding:14px;border-radius:8px;background:var(--sup2);user-select:all}

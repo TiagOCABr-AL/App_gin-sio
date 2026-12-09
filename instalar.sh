@@ -17,16 +17,14 @@ mkdir -p "$DADOS/copias"
 chown -R "$UTILIZADOR":"$UTILIZADOR" "$DADOS"
 chmod 750 "$DADOS"
 
+# Ficheiro com as opções do servidor (ex.: disco das cópias). As contas de
+# utilizador criam-se na própria aplicação: já não há palavra-passe global.
 if [ ! -f /etc/treinos.env ]; then
-  echo
-  echo "Queres proteger a aplicação com uma palavra-passe?"
-  echo "Escreve-a e carrega em Enter. Para não usar palavra-passe, carrega só em Enter."
-  read -r -s -p "Palavra-passe: " SENHA; echo
-  umask 077
-  printf 'TREINOS_SENHA=%s\n' "$SENHA" > /etc/treinos.env
+  touch /etc/treinos.env
   chown root:"$UTILIZADOR" /etc/treinos.env
   chmod 640 /etc/treinos.env
 fi
+sed -i '/^TREINOS_SENHA=/d' /etc/treinos.env
 
 cat > /etc/systemd/system/treinos.service <<UNIT
 [Unit]
