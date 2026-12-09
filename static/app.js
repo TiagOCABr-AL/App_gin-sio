@@ -138,6 +138,7 @@ function normalizarSS(lista) {
     i = j + 1;
   }
 }
+function corSS(letra) { return letra ? ` style="--ssc:var(--ss${(letra.charCodeAt(0) - 65) % 6})"` : ''; }
 function letrasSS(lista) { const m = new Map(); for (const e of lista) if (e.ss && !m.has(e.ss)) m.set(e.ss, String.fromCharCode(65 + m.size % 26)); return m; }
 const ligadoAoSeguinte = (lista, i) => !!lista[i].ss && lista[i + 1]?.ss === lista[i].ss;
 function alternarSS(lista, i) {
@@ -251,7 +252,7 @@ function htmlEx(e, i, rec, letra) {
   }).join('');
   const alvo = e.alvo && (e.alvo.reps || e.alvo.kg) ? ` · objetivo ${esc(e.alvo.reps || '')}${e.alvo.kg ? ' a ' + fmtKg(e.alvo.kg) + ' kg' : ''}` : '';
   const lista = T().exercicios, liga = ligadoAoSeguinte(lista, i), ligaAnt = i > 0 && ligadoAoSeguinte(lista, i - 1);
-  return `<section class="ex${letra ? ' ss' : ''}${liga ? ' ss-liga' : ''}${ligaAnt ? ' ss-ant' : ''}" data-i="${i}">
+  return `<section class="ex${letra ? ' ss' : ''}${liga ? ' ss-liga' : ''}${ligaAnt ? ' ss-ant' : ''}" data-i="${i}"${corSS(letra)}>
     <div class="ex-cab"><div class="tit">${letra ? `<span class="ss-et">Superset ${letra}</span>` : ''}<h3 data-a="verEx">${esc(x.nome)}</h3><span class="meta">${liga ? 'Sem descanso: segue para o próximo' : 'Descanso ' + fmtDesc(e.descanso)}${alvo}</span></div>
     <button class="btn lig" data-a="menuEx" aria-label="Opções do exercício">•••</button></div>
     <textarea class="ex-nota" rows="1" data-c="nota" placeholder="Notas do exercício">${esc(e.nota)}</textarea>
@@ -275,7 +276,35 @@ function bip() {
   if (!actx || !DEF.som) return;
   [0, .35, .7].forEach(d => { const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = 880; g.gain.value = .25; o.connect(g); g.connect(actx.destination); o.start(actx.currentTime + d); o.stop(actx.currentTime + d + .18); });
 }
-function iniciarDescanso(seg) { if (!seg) return; desc = { fim: Date.now() + seg * 1000, total: seg }; desenharDescanso(); clearInterval(tDesc); tDesc = setInterval(tickDescanso, 250); }
+function iniciarDescanso(seg) { if (!seg) return; pedirNotif(); desc = { fim: Date.now() + seg * 1000, total: seg }; desenharDescanso(); clearInterval(tDesc); tDesc = setInterval(tickDescanso, 250); }
+// notificação com a contagem do descanso (só em HTTPS, com a permissão dada)
+const fHoraSeg = new Intl.DateTimeFormat('pt-PT', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const temNotif = () => window.isSecureContext && 'Notification' in window;
+function pedirNotif() { if (DEF.notif && temNotif() && Notification.permission === 'default') Notification.requestPermission().catch(() => {}); }
+const podeNotificar = () => DEF.notif && temNotif() && Notification.permission === 'granted' && swReg;
+function proximaSerie() {
+  const t = T(); if (!t) return '';
+  for (const e of t.exercicios) { const j = e.series.findIndex(s => !s.feito); if (j >= 0) { const n = e.series.slice(0, j + 1).filter(s => s.tipo !== 'A').length; return `${ex(e.exId).nome}, ${e.series[j].tipo === 'A' ? 'aquecimento' : 'série ' + n}`; } }
+  return '';
+}
+let ultNotif = 0;
+function notifDescanso(forcar) {
+  if (!desc || !podeNotificar() || (!document.hidden && !forcar)) return;
+  if (!forcar && Date.now() - ultNotif < 1000) return; ultNotif = Date.now();
+  const falta = desc.fim - Date.now(), prox = proximaSerie();
+  swReg.showNotification(`Descanso ${fmtRelogio(falta + 999)}`, {
+    tag: 'descanso', body: `Termina às ${fHoraSeg.format(desc.fim)}${prox ? '\nA seguir: ' + prox : ''}`, silent: true, renotify: false,
+    icon: '/icone-192.png', badge: '/icone-192.png', requireInteraction: true, data: { url: '/#treino' },
+    actions: [{ action: 'mais15', title: '+15 s' }, { action: 'saltar', title: 'Saltar' }],
+  }).catch(() => {});
+}
+function notifFim() {
+  if (!podeNotificar() || !document.hidden) return fecharNotif();
+  const prox = proximaSerie();
+  swReg.showNotification('Descanso terminado', { tag: 'descanso', body: prox ? 'A seguir: ' + prox : 'Bora para a próxima série.', renotify: true, silent: false, vibrate: [300, 150, 300], icon: '/icone-192.png', badge: '/icone-192.png', data: { url: '/#treino' } }).catch(() => {});
+}
+function fecharNotif() { swReg?.getNotifications({ tag: 'descanso' }).then(ns => ns.forEach(n => n.close())).catch(() => {}); }
+document.addEventListener('visibilitychange', () => { if (document.hidden) notifDescanso(true); else if (desc) fecharNotif(); });
 function desenharDescanso() {
   const el = $('#descanso');
   el.hidden = false;
@@ -285,11 +314,12 @@ function desenharDescanso() {
 function tickDescanso() {
   if (!desc) return;
   const falta = desc.fim - Date.now();
-  if (falta <= 0) { bip(); pararDescanso(); aviso('Descanso terminado'); return; }
+  if (falta <= 0) { bip(); notifFim(); desc = null; clearInterval(tDesc); $('#descanso').hidden = true; aviso('Descanso terminado'); return; }
+  notifDescanso();
   $('#d-tempo').textContent = 'Descanso ' + fmtRelogio(falta + 999);
   $('#d-barra').style.width = (100 * falta / (desc.total * 1000)) + '%';
 }
-function pararDescanso() { desc = null; clearInterval(tDesc); $('#descanso').hidden = true; }
+function pararDescanso() { desc = null; clearInterval(tDesc); $('#descanso').hidden = true; fecharNotif(); }
 $('#descanso').addEventListener('click', ev => {
   const b = ev.target.closest('[data-d]'); if (!b || !desc) return;
   const d = +b.dataset.d;
@@ -428,7 +458,15 @@ function lerLocal(k) { try { return localStorage.getItem(k); } catch { return nu
 function gravarLocal(k, v) { try { localStorage.setItem(k, v); } catch { } }
 window.addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); pedidoInstalar = ev; if (location.hash === '' || location.hash === '#treino') render(); });
 window.addEventListener('appinstalled', () => { pedidoInstalar = null; aviso('Aplicação instalada'); render(); });
-if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});
+let swReg = null;
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  navigator.serviceWorker.register('/sw.js').then(r => { swReg = r; }).catch(() => {});
+  navigator.serviceWorker.addEventListener('message', ev => {
+    if (ev.data?.ir && location.hash !== ev.data.ir) location.hash = ev.data.ir;
+    const a = ev.data?.descanso; if (!a || !desc) return;
+    if (a === 'saltar') pararDescanso(); else if (a === 'mais15') { desc.fim += 15000; desc.total += 15; tickDescanso(); notifDescanso(true); }
+  });
+}
 function ajudaInstalar() {
   const origem = location.origin, seguro = window.isSecureContext;
   if (seguro) return modal(`<button class="btn lig fechar" data-r="x">Fechar</button><h2>Como instalar</h2>
@@ -494,7 +532,7 @@ function vRotina(id) {
     <label class="rotulo" for="r-n">Nome</label><input class="entrada" id="r-n" data-r="nome" value="${esc(r.nome)}" placeholder="Ex.: Pernas e glúteos" maxlength="60">
     <label class="rotulo" for="r-o">Notas</label><input class="entrada" id="r-o" data-r="notas" value="${esc(r.notas)}" placeholder="Opcional">
     <div class="secao"><h2>Exercícios</h2></div>
-    ${(() => { const L = letrasSS(r.exercicios); return r.exercicios.map((e, i) => `<div class="rot-ex${e.ss ? ' ss' : ''}" data-i="${i}"><div>${e.ss ? `<span class="ss-et">Superset ${L.get(e.ss)}</span>` : ''}<b>${esc(ex(e.exId).nome)}</b><div class="meta">${esc(ex(e.exId).grupo)}</div></div>
+    ${(() => { const L = letrasSS(r.exercicios); return r.exercicios.map((e, i) => `<div class="rot-ex${e.ss ? ' ss' : ''}" data-i="${i}"${corSS(L.get(e.ss))}><div>${e.ss ? `<span class="ss-et">Superset ${L.get(e.ss)}</span>` : ''}<b>${esc(ex(e.exId).nome)}</b><div class="meta">${esc(ex(e.exId).grupo)}</div></div>
       <div class="linha-btn"><button class="btn lig" data-a="rotMover" data-d="-1" aria-label="Subir" ${i ? '' : 'disabled'}>↑</button><button class="btn lig" data-a="rotMover" data-d="1" aria-label="Descer" ${i < r.exercicios.length - 1 ? '' : 'disabled'}>↓</button><button class="btn lig perigo" data-a="rotRemover" aria-label="Remover">×</button></div>
       ${i < r.exercicios.length - 1 ? `<button class="btn lig ss-btn" data-a="rotSS">${ligadoAoSeguinte(r.exercicios, i) ? 'Separar do seguinte' : '+ Superset com o seguinte'}</button>` : ''}
       <div class="camp"><label>Séries<input class="campo" data-re="series" inputmode="numeric" value="${e.series ?? 3}"></label>
@@ -543,7 +581,7 @@ function vTreinoH(id) {
   return `<a class="voltar" href="#historico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Histórico</a><div class="topo"><div><h1>${esc(t.nome)}</h1><p>${esc(fDataAno.format(t.inicio))}, ${esc(fHora.format(t.inicio))}</p></div></div>
     <div class="numeros"><div><b>${fmtDur(t.fim - t.inicio)}</b><span>duração</span></div><div><b>${fmtKg(v)}</b><span>kg de volume</span></div><div><b>${n}</b><span>séries</span></div>${t.prs ? `<div><b style="color:var(--verm)">${t.prs}</b><span>recordes</span></div>` : ''}</div>
     ${t.notas ? `<p>${esc(t.notas)}</p>` : ''}
-    ${(() => { const L = letrasSS(t.exercicios); return t.exercicios.map(e => { const x = ex(e.exId); let k = 0; return `<div class="cartao${e.ss ? ' ss' : ''}">${e.ss ? `<span class="ss-et">Superset ${L.get(e.ss)}</span>` : ''}<h3><a href="#exercicio/${esc(x.id)}" style="color:inherit">${esc(x.nome)}</a></h3>${e.nota ? `<p class="meta">${esc(e.nota)}</p>` : ''}
+    ${(() => { const L = letrasSS(t.exercicios); return t.exercicios.map(e => { const x = ex(e.exId); let k = 0; return `<div class="cartao${e.ss ? ' ss' : ''}"${corSS(L.get(e.ss))}>${e.ss ? `<span class="ss-et">Superset ${L.get(e.ss)}</span>` : ''}<h3><a href="#exercicio/${esc(x.id)}" style="color:inherit">${esc(x.nome)}</a></h3>${e.nota ? `<p class="meta">${esc(e.nota)}</p>` : ''}
       <table class="det"><tbody>${e.series.map(s => `<tr><td style="width:48px">${s.tipo === 'N' ? ++k : s.tipo}</td><td>${esc(textoSerie(x.tipo, s))}</td><td class="n">${s.rpe ? 'RPE ' + esc(fmtN(s.rpe)) + ' · ' : ''}${x.tipo === 'kg' && s.kg && s.reps ? '1RM ≈ ' + fmtKg(e1rm(s)) + ' kg' : ''}</td></tr>`).join('')}</tbody></table></div>`; }).join(''); })()}
     <div class="menu-op"><button class="btn pri" data-a="repetir" data-id="${esc(t.id)}">Repetir este treino</button><button class="btn" data-a="editarT" data-id="${esc(t.id)}">Editar</button>
     <button class="btn" data-a="paraRotina" data-id="${esc(t.id)}">Guardar como rotina</button><button class="btn lig perigo" data-a="apagarT" data-id="${esc(t.id)}">Apagar treino</button></div>`;
@@ -867,7 +905,7 @@ function desenharMedidas() {
 }
 
 // ---------- definições ----------
-const DEF_BASE = { id: 'geral', cor: '', tema: 'auto', descanso: 90, incKg: 2.5, sugestoes: true, som: true, vibrar: true, ecra: true };
+const DEF_BASE = { id: 'geral', cor: '', tema: 'auto', descanso: 90, incKg: 2.5, sugestoes: true, som: true, vibrar: true, ecra: true, notif: true };
 let DEF = { ...DEF_BASE };
 try { const g = JSON.parse(lerLocal('definicoes') || 'null'); if (g) DEF = { ...DEF, ...g }; } catch { }
 const CORES = [['', 'Laranja'], ['#d7263d', 'Vermelho'], ['#d6336c', 'Rosa'], ['#7b4fd6', 'Roxo'], ['#2563eb', 'Azul'], ['#0e9f9a', 'Turquesa'], ['#2f9e44', 'Verde'], ['#c98a00', 'Mostarda']];
@@ -898,7 +936,7 @@ function vDefinicoes() {
       <label class="rotulo" for="d-desc">Descanso por defeito nos exercícios novos</label><select class="entrada" id="d-desc">${DESCANSOS.map(d => `<option value="${d}" ${d === DEF.descanso ? 'selected' : ''}>${d ? fmtDesc(d) : 'Sem descanso'}</option>`).join('')}</select>
       <label class="rotulo" for="d-inc">Aumento de peso sugerido</label><select class="entrada" id="d-inc">${[0.5, 1, 1.25, 2, 2.5, 5].map(d => `<option value="${d}" ${d === DEF.incKg ? 'selected' : ''}>${fmtN(d)} kg</option>`).join('')}</select>
       ${caixa('sugestoes', 'Sugerir quando subir o peso ou as repetições', 'Aparece quando chegas ao topo das repetições da rotina em todas as séries, duas vezes seguidas.')}
-      ${caixa('som', 'Som no fim do descanso')}${caixa('vibrar', 'Vibrar no fim do descanso', 'Só em telemóveis Android.')}${caixa('ecra', 'Manter o ecrã ligado durante o treino', 'Funciona com a aplicação instalada ou com o ajuste do Chrome.')}</div>
+      ${caixa('som', 'Som no fim do descanso')}${caixa('vibrar', 'Vibrar no fim do descanso', 'Só em telemóveis Android.')}${caixa('notif', 'Notificação com o tempo de descanso', !temNotif() ? 'Só funciona pelo endereço https do Tailscale (guia 4).' : Notification.permission === 'denied' ? 'Bloqueaste as notificações: ativa-as nas definições do Chrome para este site.' : 'Mostra a contagem quando sais da aplicação ou bloqueias o ecrã, com +15 s e Saltar.')}${caixa('ecra', 'Manter o ecrã ligado durante o treino', 'Funciona com a aplicação instalada ou com o ajuste do Chrome.')}</div>
     <a class="cartao clic med-resumo" href="#medidas"><span><b>Medidas e peso corporal</b><span class="meta">${p ? 'Peso atual: ' + fmtKg(p) + ' kg' : 'Ainda sem peso registado'}</span></span><span aria-hidden="true">›</span></a>
     ${htmlCopias()}
     <div class="secao"><h2>Aplicação</h2></div><div class="cartao"><p class="meta" style="margin-top:0">Para a teres com ícone próprio, no telemóvel ou no computador.</p><button class="btn" data-a="ajudaInstalar">Como instalar</button></div>`;
@@ -1346,7 +1384,7 @@ vista.addEventListener('input', ev => {
   else if (['e-q', 'e-g', 'e-e'].includes(el.id)) { filtroEx = { q: $('#e-q').value, g: $('#e-g').value, e: $('#e-e').value }; $('#e-l').innerHTML = listaEx(); }
 });
 vista.addEventListener('change', async ev => {
-  if (ev.target.dataset.def) { mudarDef(ev.target.dataset.def, ev.target.checked); return; }
+  if (ev.target.dataset.def) { mudarDef(ev.target.dataset.def, ev.target.checked); if (ev.target.dataset.def === 'notif' && ev.target.checked && temNotif()) Notification.requestPermission().then(() => render()).catch(() => {}); return; }
   if (ev.target.id === 'reg-abertos') {
     const abertos = ev.target.checked;
     try { await guardar('PUT', 'registos', { abertos }); S.conta.registos_abertos = abertos; aviso(abertos ? 'Já se podem criar contas novas' : 'Criação de contas novas fechada'); } catch { ev.target.checked = !abertos; }

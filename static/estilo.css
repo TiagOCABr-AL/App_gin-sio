@@ -27,6 +27,9 @@
   --ouro:#f2b705;
   --ouro-t:light-dark(#8a6400,#f2b705);
   --perigo:light-dark(#b3261e,#ff7b72);
+  /* cores dos supersets (A, B, C...) */
+  --ss0:light-dark(#0f7d78,#3cc9c0);--ss1:light-dark(#6d3fc4,#a887f0);--ss2:light-dark(#1d5fd1,#6c9ff5);
+  --ss3:light-dark(#2f7a2a,#6ccb5f);--ss4:light-dark(#b0236a,#f27ab7);--ss5:light-dark(#8a6400,#e0b234);
   /* nomes antigos usados pelo app.js */
   --azul:var(--acc);--azul-f:var(--acc-f);--verm:var(--ouro-t);--verm-f:var(--ouro);--ok:var(--acc);
   --curva:cubic-bezier(.2,.7,.2,1);
@@ -233,17 +236,17 @@ tr.feito .marcar svg{stroke:var(--acc-ink)}
 .grelha .btn.pri:hover{background:color-mix(in srgb,var(--acc) 24%,var(--sup))}
 
 /* funcionalidades (supersets, importação, instalação, treino em curso), com o estilo do redesenho */
-.ss-et{display:inline;font:500 12px/1 var(--m);color:var(--acc)}
+.ss-et{display:inline;font:500 12px/1 var(--m);color:var(--ssc,var(--acc))}
 .ss-et::before{content:"· ";color:var(--sub)}
 .ex.ss .tit::before{display:inline;margin-right:4px}
 .ex.ss .ss-et{display:inline-block;margin-bottom:8px}
-.ex.ss{border-left:2px solid var(--acc);padding-left:12px}
+.ex.ss{border-left:3px solid var(--ssc,var(--acc));padding-left:12px}
 .ex.ss-liga{padding-bottom:4px}
 .ex.ss-ant{border-top:1px dashed var(--neutro);margin-top:0}
-.cartao.ss{border-left:2px solid var(--acc)}
+.cartao.ss{border-left:3px solid var(--ssc,var(--acc))}
 .cartao .ss-et::before,.rot-ex .ss-et::before{content:none}
 .cartao .ss-et,.rot-ex .ss-et{display:block;margin-bottom:8px}
-.rot-ex.ss{border-left:2px solid var(--acc);padding-left:12px}
+.rot-ex.ss{border-left:3px solid var(--ssc,var(--acc));padding-left:12px}
 .rot-ex .ss-btn{grid-column:1/-1;justify-self:start;min-height:36px;padding:0 4px;font-size:14px;font-weight:500;color:var(--sub)}
 .rot-ex .ss-btn:hover{background:none;color:var(--acc)}
 .opcao{display:flex;align-items:flex-start;gap:12px;min-height:44px;padding:10px 0;cursor:pointer;line-height:1.4}
