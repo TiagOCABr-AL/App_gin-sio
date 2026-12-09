@@ -10,20 +10,71 @@
 </head>
 <body>
 <div class="entrar">
-  <form id="f">
+  <form id="f" novalidate>
     <img src="/icone.svg" alt="" width="72" height="72" style="margin:0 auto">
     <h1 class="nome-app"><b>BIG</b>orna</h1>
-    <label class="rotulo" for="s" style="margin:0">Palavra-passe</label>
-    <input class="entrada" id="s" type="password" autocomplete="current-password" required autofocus>
-    <button class="btn pri larga" type="submit">Entrar</button>
-    <p id="e" class="meta" role="alert"></p>
+    <div class="tabs entrar-tabs" id="tabs" role="tablist">
+      <button type="button" class="on" data-modo="entrar" role="tab">Entrar</button>
+      <button type="button" data-modo="criar" role="tab">Criar conta</button>
+    </div>
+    <p id="intro" class="meta" hidden></p>
+    <div class="campos">
+      <label class="rotulo" for="n">Nome de utilizador</label>
+      <input class="entrada" id="n" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required autofocus>
+      <p class="meta dica-campo" id="dn" hidden>3 a 30 caracteres: letras sem acentos, números, ponto, hífen ou _. É com ele que entras.</p>
+      <label class="rotulo" for="s">Palavra-passe</label>
+      <input class="entrada" id="s" type="password" autocomplete="current-password" required>
+      <p class="meta dica-campo" id="ds" hidden>Pelo menos 8 caracteres. Uma frase curta é mais fácil de lembrar e mais segura.</p>
+      <div id="bloco2" hidden>
+        <label class="rotulo" for="s2">Repete a palavra-passe</label>
+        <input class="entrada" id="s2" type="password" autocomplete="new-password">
+      </div>
+    </div>
+    <button class="btn pri larga" type="submit" id="ok">Entrar</button>
+    <p id="e" class="meta erro-entrar" role="alert"></p>
   </form>
 </div>
 <script>
-document.getElementById('f').addEventListener('submit', async ev => {
+'use strict';
+const $ = id => document.getElementById(id);
+let modo = 'entrar', estado = { abertos: true, primeira: false };
+function mudar(m) {
+  modo = m;
+  const criar = m === 'criar';
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.modo === m));
+  $('bloco2').hidden = $('dn').hidden = $('ds').hidden = !criar;
+  $('s').autocomplete = criar ? 'new-password' : 'current-password';
+  $('ok').textContent = criar ? 'Criar conta' : 'Entrar';
+  $('e').textContent = '';
+  const intro = estado.primeira && criar
+    ? 'Ainda não há contas. Esta será a conta principal: fica com todos os treinos que já estão na aplicação e pode gerir as contas dos outros.'
+    : criar && !estado.abertos ? 'A criação de contas novas está fechada. Pede a quem gere a BIGorna para a abrir.' : '';
+  $('intro').textContent = intro; $('intro').hidden = !intro;
+}
+document.querySelectorAll('#tabs button').forEach(b => b.addEventListener('click', () => mudar(b.dataset.modo)));
+fetch('/api/conta').then(r => { if (r.ok) location.replace('/'); }).catch(() => {});
+fetch('/api/registo').then(r => r.json()).then(e => {
+  estado = e;
+  if (e.primeira) { $('tabs').hidden = true; mudar('criar'); }
+  else if (!e.abertos) document.querySelector('[data-modo="criar"]').hidden = true;
+}).catch(() => {});
+$('f').addEventListener('submit', async ev => {
   ev.preventDefault();
-  const r = await fetch('/api/entrar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ senha: document.getElementById('s').value }) });
-  if (r.ok) location.href = '/'; else document.getElementById('e').textContent = 'Palavra-passe errada.';
+  const nome = $('n').value.trim().toLowerCase(), senha = $('s').value, erro = t => { $('e').textContent = t; };
+  if (!nome || !senha) return erro('Preenche o nome de utilizador e a palavra-passe.');
+  if (modo === 'criar') {
+    if (!/^[a-z0-9._-]{3,30}$/.test(nome)) return erro('O nome de utilizador deve ter 3 a 30 caracteres: letras sem acentos, números, ponto, hífen ou _.');
+    if (senha.length < 8) return erro('A palavra-passe tem de ter pelo menos 8 caracteres.');
+    if (senha !== $('s2').value) return erro('As duas palavras-passe não são iguais.');
+  }
+  $('ok').disabled = true;
+  try {
+    const r = await fetch('/api/' + (modo === 'criar' ? 'registar' : 'entrar'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nome, senha }) });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) { try { localStorage.removeItem('definicoes'); } catch { } location.href = modo === 'criar' ? '/#bemvindo' : '/'; return; }
+    erro(d.erro || 'Não foi possível entrar.');
+  } catch { erro('Sem ligação ao servidor.'); }
+  $('ok').disabled = false;
 });
 </script>
 </body>

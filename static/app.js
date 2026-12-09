@@ -36,14 +36,14 @@ let tAviso;
 function aviso(msg) { const a = $('#aviso'); a.textContent = msg; a.classList.add('ver'); clearTimeout(tAviso); tAviso = setTimeout(() => a.classList.remove('ver'), 3200); }
 
 // ---------- estado e servidor ----------
-const S = { exercicios: [], rotinas: [], treinos: [], medidas: [], ativo: null };
+const S = { exercicios: [], rotinas: [], treinos: [], medidas: [], ativo: null, conta: null };
 let edicao = null;   // cópia de um treino passado a ser editado
 let rotEd = null;    // cópia de uma rotina a ser editada
 let pendente = 0;
 
 async function api(metodo, caminho, corpo) {
   const op = { method: metodo, headers: {} };
-  if (corpo !== undefined) { op.headers['Content-Type'] = 'application/json'; op.body = JSON.stringify(corpo); }
+  if (metodo !== 'GET') { op.headers['Content-Type'] = 'application/json'; op.body = JSON.stringify(corpo ?? null); }
   const r = await fetch('/api/' + caminho, op);
   if (r.status === 401) { location.href = '/entrar.html'; throw new Error('sessão expirada'); }
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).erro || 'erro ' + r.status);
@@ -62,7 +62,8 @@ function guardarAtivo() {
   tAtivo = setTimeout(() => { pendente--; guardar('PUT', 'ativo', S.ativo).catch(() => {}); }, 500);
 }
 async function carregar() {
-  const d = await api('GET', 'dados');
+  const [d, conta] = await Promise.all([api('GET', 'dados'), api('GET', 'conta')]);
+  S.conta = conta;
   S.exercicios = d.exercicios; S.rotinas = d.rotinas; S.ativo = d.ativo;
   S.medidas = (d.medidas || []).sort((a, b) => a.data - b.data);
   DEF = { ...DEF_BASE, ...((d.definicoes || []).find(x => x.id === 'geral') || {}) }; aplicarDef();
@@ -470,6 +471,7 @@ function cartaoTreino(t) {
 }
 
 function avisoDisco() {
+  if (!S.conta?.admin) return '';
   if (!estadoCopias) { lerEstadoCopias(); return ''; }
   const e = estadoCopias;
   if (!e.disco_configurado || (!e.disco_erro && e.disco && Date.now() - e.disco * 1000 < 2 * 864e5)) return '';
@@ -516,15 +518,16 @@ function lerEstadoCopias() {
   api('GET', 'copias').then(e => { const mudou = JSON.stringify(e) !== JSON.stringify(estadoCopias); estadoCopias = e; if (mudou && ['#definicoes', '#rotinas'].includes(location.hash)) render(); }).catch(() => {});
 }
 function htmlCopias() {
-  if (!estadoCopias) lerEstadoCopias();
+  const admin = S.conta?.admin;
+  if (admin && !estadoCopias) lerEstadoCopias();
   const e = estadoCopias || {}, quando = seg => seg ? `${fDataAno.format(seg * 1000)}, ${fHora.format(seg * 1000)}` : 'nunca';
   const livre = b => b >= 1e12 ? fmtN(b / 1e12, 1) + ' TB' : fmtN(b / 1e9, 0) + ' GB';
   const disco = !e.disco_configurado ? 'Disco externo: <b>por configurar</b> (guia 3 no repositório)'
     : e.disco_erro ? `Disco externo: <b style="color:var(--verm)">${esc(e.disco_erro)}</b>${e.disco ? ` · última cópia ${esc(quando(e.disco))}` : ''}`
     : `Disco externo: ${esc(quando(e.disco))}${e.disco_livre ? ` · ${livre(e.disco_livre)} livres` : ''}`;
   const fora = e.fora_configurada ? '<br>' + (e.fora_erro ? `GitHub: <b style="color:var(--verm)">falhou</b> (${esc(e.fora_erro)})` : `GitHub: ${esc(quando(e.fora))}`) : '';
-  return `<div class="secao"><h2>Cópias de segurança</h2></div><div class="cartao"><p class="meta" style="margin-top:0">${estadoCopias ? `Todas as noites às 03:30.<br>No portátil: ${esc(quando(e.local))}<br>${disco}${fora}` : 'O servidor faz uma cópia todas as noites às 03:30.'}</p>
-    <p class="meta">Podes também descarregar uma cópia completa para guardares noutro sítio, ou repor uma cópia.</p>
+  return `<div class="secao"><h2>Cópias de segurança</h2></div><div class="cartao"><p class="meta" style="margin-top:0">${!admin ? 'O servidor faz uma cópia de tudo todas as noites.' : estadoCopias ? `Todas as noites às 03:30.<br>No portátil: ${esc(quando(e.local))}<br>${disco}${fora}` : 'O servidor faz uma cópia todas as noites às 03:30.'}</p>
+    <p class="meta">Podes também descarregar uma cópia dos teus dados para guardares noutro sítio, ou repor uma cópia.</p>
     <div class="linha-btn"><a class="btn" href="/api/exportar" download>Descarregar cópia</a><label class="btn">Repor cópia<input type="file" accept="application/json,.json" id="importar" hidden></label></div></div>
     <div class="secao"><h2>Exportar para folha de cálculo</h2></div><div class="cartao"><p class="meta" style="margin-top:0">Ficheiros CSV que abrem no Excel ou no Google Sheets. O dos treinos usa as mesmas colunas do Hevy, por isso também serve para levar os dados para outra aplicação.</p>
     <div class="linha-btn"><button class="btn" data-a="exportarCSV">Treinos (CSV)</button><button class="btn" data-a="exportarMedidas">Medidas (CSV)</button></div></div>
@@ -884,6 +887,8 @@ function vDefinicoes() {
   const caixa = (k, t, d) => `<label class="opcao"><input type="checkbox" data-def="${k}" ${DEF[k] ? 'checked' : ''}> <span>${t}${d ? `<span class="meta" style="display:block">${d}</span>` : ''}</span></label>`;
   return `<button class="voltar" data-a="voltar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Voltar</button>
     <div class="topo"><h1>Definições</h1></div>
+    <a class="cartao clic med-resumo" href="#perfil"><span><b>Perfil</b><span class="meta">${esc(S.conta?.perfil?.nome || '@' + (S.conta?.nome || ''))} · dados pessoais, palavra-passe e sessão</span></span><span aria-hidden="true">›</span></a>
+    ${S.conta?.admin ? `<a class="cartao clic med-resumo" href="#contas"><span><b>Contas</b><span class="meta">Gerir as contas dos outros e a criação de contas novas</span></span><span aria-hidden="true">›</span></a>` : ''}
     <div class="cartao"><h3>Cor de destaque</h3><div class="cores">${CORES.map(([c, t]) => `<button class="cor ${DEF.cor === c ? 'on' : ''}" data-a="defCor" data-c="${c}" style="--c:${c || '#c63f0b'}" aria-label="${t}" title="${t}"></button>`).join('')}
       <label class="cor outra" title="Outra cor"><input type="color" id="d-cor" value="${esc(DEF.cor || '#c63f0b')}" aria-label="Outra cor"></label></div></div>
     <div class="cartao"><h3>Tema</h3><div class="tabs">${[['auto', 'Automático'], ['claro', 'Claro'], ['escuro', 'Escuro']].map(([k, t]) => `<button class="${DEF.tema === k ? 'on' : ''}" data-a="defTema" data-t="${k}">${t}</button>`).join('')}</div></div>
@@ -897,14 +902,93 @@ function vDefinicoes() {
     <div class="secao"><h2>Aplicação</h2></div><div class="cartao"><p class="meta" style="margin-top:0">Para a teres com ícone próprio, no telemóvel ou no computador.</p><button class="btn" data-a="ajudaInstalar">Como instalar</button></div>`;
 }
 
+// ---------- perfil e contas ----------
+const SEXOS = ['Feminino', 'Masculino', 'Outro', 'Prefiro não dizer'];
+const OBJETIVOS = ['Ganhar força', 'Ganhar massa muscular', 'Perder gordura', 'Melhorar a resistência', 'Manter a forma e a saúde'];
+const EXPERIENCIA = ['Iniciante (menos de 1 ano)', 'Intermédio (1 a 3 anos)', 'Avançado (mais de 3 anos)'];
+function idade(nasc) {
+  if (!nasc) return null;
+  const n = new Date(nasc + 'T12:00'), h = new Date();
+  if (isNaN(n)) return null;
+  let a = h.getFullYear() - n.getFullYear();
+  if (h.getMonth() < n.getMonth() || (h.getMonth() === n.getMonth() && h.getDate() < n.getDate())) a--;
+  return a >= 0 && a < 130 ? a : null;
+}
+function htmlFormPerfil(p = {}) {
+  const sel = (id, lista, v) => `<select class="entrada" id="${id}"><option value="">Não indicar</option>${lista.map(o => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+  const anos = idade(p.nascimento);
+  return `<div class="grelha-perfil">
+    <label class="rotulo">Nome<input class="entrada" id="p-nome" maxlength="60" autocomplete="given-name" value="${esc(p.nome || '')}" placeholder="Como queres ser tratada/o"></label>
+    <label class="rotulo">Sexo${sel('p-sexo', SEXOS, p.sexo)}</label>
+    <label class="rotulo">Data de nascimento <span id="p-idade">${anos != null ? `(${anos} anos)` : ''}</span><input class="entrada" id="p-nasc" type="date" max="${hojeLocal()}" value="${esc(p.nascimento || '')}"></label>
+    <label class="rotulo">Altura (cm)<input class="entrada" id="p-altura" inputmode="decimal" value="${p.altura != null ? esc(fmtN(p.altura, 1)) : ''}"></label>
+    <label class="rotulo">Objetivo principal${sel('p-obj', OBJETIVOS, p.objetivo)}</label>
+    <label class="rotulo">Experiência de treino${sel('p-exp', EXPERIENCIA, p.experiencia)}</label></div>`;
+}
+function lerFormPerfil() {
+  return { nome: $('#p-nome').value.trim(), sexo: $('#p-sexo').value, nascimento: $('#p-nasc').value, altura: num($('#p-altura').value), objetivo: $('#p-obj').value, experiencia: $('#p-exp').value };
+}
+async function gravarPerfil() {
+  const p = lerFormPerfil();
+  if (p.altura != null && (p.altura < 50 || p.altura > 260)) { aviso('A altura deve estar entre 50 e 260 cm'); return false; }
+  try { const r = await guardar('PUT', 'perfil', p); S.conta.perfil = r.perfil; } catch { return false; }
+  return true;
+}
+function vBemvindo() {
+  const c = S.conta || {}, temMed = S.medidas.length > 0;
+  return `<div class="topo"><div><h1>Olá, ${esc(c.perfil?.nome || c.nome)}!</h1><p>Conta-nos um pouco sobre ti. É tudo opcional e podes mudar mais tarde em Definições → Perfil.</p></div></div>
+    <div class="cartao"><h3>Sobre ti</h3>${htmlFormPerfil(c.perfil)}</div>
+    ${temMed ? '' : `<div class="cartao"><h3>Medidas iniciais</h3><p class="meta">Ficam como o primeiro registo em Medidas, para veres a evolução. O peso entra no volume dos exercícios de peso corporal.</p>
+      <div class="grelha-med">${CAMPOS_MED.map(([k, t, u]) => `<label class="rotulo">${t} (${u})<input class="entrada" id="mi-${k}" inputmode="decimal"></label>`).join('')}</div></div>`}
+    <div class="linha-btn fim-perfil"><button class="btn lig" data-a="perfilSaltar">Saltar</button><button class="btn pri" data-a="perfilComecar">Guardar e começar</button></div>`;
+}
+function vPerfil() {
+  const c = S.conta || {}, p = pesoEm(Date.now());
+  return `<button class="voltar" data-a="voltarDef"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Voltar</button>
+    <div class="topo"><div><h1>Perfil</h1><p>@${esc(c.nome)}${c.admin ? ' · conta principal' : ''}${c.criado ? ' · desde ' + esc(fDataAno.format(c.criado * 1000)) : ''}</p></div></div>
+    <div class="cartao"><h3>Sobre ti</h3><p class="meta">Tudo opcional. Só tu vês estes dados.</p>${htmlFormPerfil(c.perfil)}
+      <div class="linha-btn"><button class="btn pri" data-a="perfilGuardar">Guardar</button></div></div>
+    <a class="cartao clic med-resumo" href="#medidas"><span><b>Medidas e peso corporal</b><span class="meta">${p ? 'Peso atual: ' + fmtKg(p) + ' kg' : 'Ainda sem medidas registadas'}</span></span><span aria-hidden="true">›</span></a>
+    <div class="secao"><h2>Conta</h2></div>
+    <div class="cartao"><h3>Mudar a palavra-passe</h3>
+      <input type="text" autocomplete="username" value="${esc(c.nome)}" hidden>
+      <label class="rotulo" for="c-atual">Palavra-passe atual</label><input class="entrada" id="c-atual" type="password" autocomplete="current-password">
+      <label class="rotulo" for="c-nova">Nova palavra-passe (mínimo 8 caracteres)</label><input class="entrada" id="c-nova" type="password" autocomplete="new-password">
+      <label class="rotulo" for="c-nova2">Repete a nova palavra-passe</label><input class="entrada" id="c-nova2" type="password" autocomplete="new-password">
+      <div class="linha-btn"><button class="btn" data-a="mudarSenha">Mudar palavra-passe</button></div></div>
+    <div class="cartao"><h3>Sessão</h3><p class="meta">Se entraste num telemóvel ou computador que não é teu, termina lá a sessão, ou termina-a aqui em todos os outros.</p>
+      <div class="linha-btn"><button class="btn" data-a="sair">Terminar sessão</button><button class="btn lig" data-a="sairOutros">Terminar nos outros dispositivos</button></div></div>
+    ${c.admin ? '' : `<div class="cartao"><h3>Apagar conta</h3><p class="meta">Apaga a conta e todos os teus treinos, rotinas e medidas. Não dá para desfazer: se quiseres guardar os dados, descarrega primeiro uma cópia em Definições.</p>
+      <div class="linha-btn"><button class="btn perigo" data-a="apagarConta">Apagar a minha conta</button></div></div>`}`;
+}
+let listaContas = null;
+function lerContas() { api('GET', 'contas').then(l => { listaContas = l; if (location.hash === '#contas') render(); }).catch(e => aviso(e.message)); }
+function vContas() {
+  if (!S.conta?.admin) return '<p class="vazio">Só a conta principal pode gerir contas.</p>';
+  if (!listaContas) lerContas();
+  const quando = s => s ? fDataAno.format(s * 1000) : 'nunca';
+  return `<button class="voltar" data-a="voltarDef"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Voltar</button>
+    <div class="topo"><div><h1>Contas</h1><p>${listaContas ? `${listaContas.length} ${listaContas.length === 1 ? 'conta' : 'contas'}` : 'A carregar…'}</p></div></div>
+    <div class="cartao"><label class="opcao"><input type="checkbox" id="reg-abertos" ${S.conta.registos_abertos ? 'checked' : ''}> <span>Permitir criar contas novas<span class="meta" style="display:block">Desliga quando os teus amigos já tiverem conta. Quem já tem conta continua a entrar normalmente.</span></span></label></div>
+    ${(listaContas || []).map(u => `<div class="cartao conta-linha"><div><b>@${esc(u.nome)}</b>${u.admin ? ' <span class="meta">· conta principal (tu)</span>' : ''}
+      <p class="meta" style="margin:4px 0 0">${u.treinos} ${u.treinos === 1 ? 'treino' : 'treinos'} · criada a ${esc(quando(u.criado))} · última entrada ${esc(quando(u.visto))}</p></div>
+      ${u.admin ? '' : `<div class="linha-btn"><button class="btn lig" data-a="contaSenha" data-id="${u.id}" data-n="${esc(u.nome)}">Nova palavra-passe</button><button class="btn lig perigo" data-a="contaApagar" data-id="${u.id}" data-n="${esc(u.nome)}">Apagar</button></div>`}</div>`).join('')}
+    <p class="meta">Se alguém se esquecer da palavra-passe, carrega em <b>Nova palavra-passe</b>: aparece uma palavra-passe temporária para lhe dares. Depois de entrar, a pessoa muda-a em Definições → Perfil.</p>`;
+}
+async function terminarSessao() {
+  try { await fetch('/api/sair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: 'null' }); } catch { }
+  try { localStorage.removeItem('definicoes'); } catch { }
+  location.href = '/entrar.html';
+}
+
 // ---------- navegação ----------
-const SECAO = { medidas: 'progresso', definicoes: '', treino: 'treino', rotinas: 'rotinas', rotina: 'rotinas', historico: 'historico', treinoH: 'historico', progresso: 'progresso', exercicios: 'exercicios', exercicio: 'exercicios' };
+const SECAO = { medidas: 'progresso', definicoes: '', perfil: '', contas: '', bemvindo: '', treino: 'treino', rotinas: 'rotinas', rotina: 'rotinas', historico: 'historico', treinoH: 'historico', progresso: 'progresso', exercicios: 'exercicios', exercicio: 'exercicios' };
 function render() {
   const [v, arg] = (location.hash.slice(1) || 'treino').split('/');
   const id = arg ? decodeURIComponent(arg) : '';
   document.querySelectorAll('.nav a').forEach(a => a.classList.toggle('on', a.dataset.v === (v in SECAO ? SECAO[v] : 'treino')));
   if (v !== 'rotina') rotEd = null;
-  const html = { treino: vTreino, rotinas: vRotinas, rotina: () => vRotina(id), historico: vHistorico, treinoH: () => vTreinoH(id), progresso: vProgresso, exercicios: vExercicios, exercicio: () => vExercicio(id), medidas: vMedidas, definicoes: vDefinicoes }[v] || vTreino;
+  const html = { treino: vTreino, rotinas: vRotinas, rotina: () => vRotina(id), historico: vHistorico, treinoH: () => vTreinoH(id), progresso: vProgresso, exercicios: vExercicios, exercicio: () => vExercicio(id), medidas: vMedidas, definicoes: vDefinicoes, perfil: vPerfil, contas: vContas, bemvindo: vBemvindo }[v] || vTreino;
   const faixa = S.ativo && !edicao && v !== 'treino' ? `<a class="em-curso" href="#treino"><span>Treino em curso: <b>${esc(S.ativo.nome)}</b></span><span class="relogio" id="relogio2">${fmtRelogio(Date.now() - S.ativo.inicio)}</span></a>` : '';
   vista.innerHTML = faixa + html();
   if (v === 'exercicio') desenharGrafico();
@@ -1160,6 +1244,53 @@ const A = {
     try { await guardar('DELETE', 'rotinas/' + rotEd.id); } catch { return; }
     S.rotinas = S.rotinas.filter(x => x.id !== rotEd.id); rotEd = null; voltar('#rotinas');
   },
+  // perfil e contas
+  voltarDef: () => voltar('#definicoes'),
+  async perfilGuardar() { if (await gravarPerfil()) { aviso('Perfil guardado'); render(); } },
+  perfilSaltar: () => voltar('#rotinas'),
+  async perfilComecar() {
+    if (!await gravarPerfil()) return;
+    const doc = { id: uid(), data: Date.now(), notas: 'Medidas iniciais' };
+    let algum = false;
+    for (const [c] of CAMPOS_MED) { const el = $('#mi-' + c), v = el ? num(el.value) : null; if (v != null) { doc[c] = v; algum = true; } }
+    if (algum) { try { await guardar('PUT', 'medidas/' + doc.id, doc); } catch { return; } S.medidas.push(doc); }
+    aviso('Perfil guardado'); voltar('#rotinas');
+  },
+  async mudarSenha() {
+    const atual = $('#c-atual').value, nova = $('#c-nova').value;
+    if (!atual || !nova) return aviso('Preenche a palavra-passe atual e a nova');
+    if (nova.length < 8) return aviso('A nova palavra-passe tem de ter pelo menos 8 caracteres');
+    if (nova !== $('#c-nova2').value) return aviso('As duas palavras-passe novas não são iguais');
+    try { await api('POST', 'senha', { atual, nova }); } catch (e) { return aviso(e.message); }
+    aviso('Palavra-passe mudada. As outras sessões foram terminadas.'); render();
+  },
+  async sair() { if (await confirmar('Terminar a sessão neste dispositivo?', 'Terminar sessão', false)) terminarSessao(); },
+  async sairOutros() {
+    try { const r = await api('POST', 'sair-outros'); aviso(r.terminadas ? `Terminadas ${r.terminadas} ${r.terminadas === 1 ? 'sessão' : 'sessões'}` : 'Não havia outras sessões abertas'); } catch (e) { aviso(e.message); }
+  },
+  async apagarConta() {
+    const senha = await modal(`<h2>Apagar a conta</h2><p>Todos os teus treinos, rotinas e medidas vão ser apagados. Escreve a tua palavra-passe para confirmar.</p>
+      <input class="entrada" id="ac-senha" type="password" autocomplete="current-password">
+      <div class="linha-btn" style="justify-content:flex-end;margin-top:14px"><button class="btn lig" data-r="0">Cancelar</button><button class="btn perigo" data-r="1">Apagar tudo</button></div>`,
+      (c, f) => c.addEventListener('click', ev => { const b = ev.target.closest('[data-r]'); if (b) f(b.dataset.r === '1' ? $('#ac-senha').value : null); }));
+    if (!senha) return;
+    try { await api('POST', 'apagar-conta', { senha }); } catch (e) { return aviso(e.message); }
+    try { localStorage.removeItem('definicoes'); } catch { }
+    location.href = '/entrar.html';
+  },
+  async contaSenha(el) {
+    if (!await confirmar(`Criar uma palavra-passe temporária para @${el.dataset.n}? A atual deixa de funcionar e a pessoa sai de todos os dispositivos.`, 'Criar', false)) return;
+    let r; try { r = await api('POST', `contas/${el.dataset.id}/senha`); } catch (e) { return aviso(e.message); }
+    await modal(`<h2>Palavra-passe temporária</h2><p>Dá esta palavra-passe a <b>@${esc(el.dataset.n)}</b>:</p><p class="senha-temp">${esc(r.senha)}</p>
+      <p class="meta">Depois de entrar, a pessoa deve mudá-la em Definições → Perfil. Esta palavra-passe não volta a aparecer.</p>
+      <div class="linha-btn" style="justify-content:flex-end;margin-top:14px"><button class="btn pri" data-r="1">Feito</button></div>`,
+      (c, f) => c.addEventListener('click', ev => { if (ev.target.closest('[data-r]')) f(null); }));
+  },
+  async contaApagar(el) {
+    if (!await confirmar(`Apagar a conta @${el.dataset.n} e todos os treinos dessa pessoa? Não dá para desfazer.`, 'Apagar conta')) return;
+    try { await api('DELETE', 'contas/' + el.dataset.id); } catch (e) { return aviso(e.message); }
+    listaContas = listaContas.filter(u => String(u.id) !== el.dataset.id); aviso('Conta apagada'); render();
+  },
   // medidas e definições
   metMed: el => { metMed = el.dataset.m; render(); },
   medEditar: el => { medEd = el.dataset.id; render(); window.scrollTo(0, 0); },
@@ -1214,6 +1345,12 @@ vista.addEventListener('input', ev => {
 });
 vista.addEventListener('change', async ev => {
   if (ev.target.dataset.def) { mudarDef(ev.target.dataset.def, ev.target.checked); return; }
+  if (ev.target.id === 'reg-abertos') {
+    const abertos = ev.target.checked;
+    try { await guardar('PUT', 'registos', { abertos }); S.conta.registos_abertos = abertos; aviso(abertos ? 'Já se podem criar contas novas' : 'Criação de contas novas fechada'); } catch { ev.target.checked = !abertos; }
+    return;
+  }
+  if (ev.target.id === 'p-nasc') { const a = idade(ev.target.value), el = $('#p-idade'); if (el) el.textContent = a != null ? `(${a} anos)` : ''; return; }
   if (ev.target.id === 'd-desc') { mudarDef('descanso', +ev.target.value); return; }
   if (ev.target.id === 'd-inc') { mudarDef('incKg', +ev.target.value); return; }
   if (ev.target.id === 'd-cor') { mudarDef('cor', ev.target.value); render(); return; }
