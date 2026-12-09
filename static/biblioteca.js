@@ -6,6 +6,15 @@
 const GRUPOS = ["Peito", "Costas", "Ombros", "Bíceps", "Tríceps", "Antebraço", "Quadríceps", "Posteriores", "Glúteos", "Gémeos", "Abdominais", "Pescoço", "Cardio", "Corpo inteiro", "Outro"];
 const EQUIPAMENTOS = ["Halteres", "Barra", "Kettlebell", "Elástico", "Peso corporal", "Banco", "Suspensão", "Máquina", "Polia", "Outro"];
 
+// Parte aproximada do peso corporal que cada exercício levanta, para o volume do treino.
+// Valores típicos da literatura (ex.: flexões ≈ 65% do peso). Exercícios fora desta lista não contam o peso corporal.
+const PCT_CORPORAL = {
+  "flexoes": .65, "flexoes-peso": .65, "flexoes-joelhos": .5, "flexoes-inclinadas": .55, "flexoes-declinadas": .7, "flexoes-diamante": .65, "flexoes-diamante-peso": .65, "flexoes-pike": .7,
+  "elevacoes": 1, "elevacoes-peso": 1, "elevacoes-supinadas": 1, "elevacoes-supinadas-peso": 1, "elevacoes-atras": 1, "elevacoes-assistidas": .7, "elevacoes-escapulares": 1,
+  "fundos-paralelas": 1, "fundos-argolas": 1, "fundos-banco": .7, "remada-invertida": .6, "remada-suspensao": .6,
+  "agachamento-livre": .85, "agachamento-salto": .85, "lunge-livre": .85, "pistol-assistido": .85, "sissy-squat": .85, "gemeos-uma-perna": 1,
+};
+
 const BIBLIOTECA = [
   // Peito
   ["supino-halteres", "Supino com halteres", "Peito", "Halteres", "kg"],
@@ -147,7 +156,7 @@ const BIBLIOTECA = [
   ["sit-up", "Abdominal completo (sit-up)", "Abdominais", "Peso corporal", "pc"],
   ["pescoco-flexao", "Flexão do pescoço deitada", "Pescoço", "Peso corporal", "pc"],
   ["pescoco-extensao", "Extensão do pescoço deitada", "Pescoço", "Peso corporal", "pc"],
-].map(([id, nome, grupo, equip, tipo]) => ({ id: "b-" + id, nome, grupo, equip, tipo, base: true }));
+].map(([id, nome, grupo, equip, tipo]) => ({ id: "b-" + id, nome, grupo, equip, tipo, base: true, pctCorp: PCT_CORPORAL[id] || 0 }));
 
 const ROTINAS_EXEMPLO = [
   { nome: "Corpo inteiro A", exs: [["b-agachamento-goblet", 3, "10"], ["b-supino-halteres", 3, "10"], ["b-remada-halter", 3, "10"], ["b-hip-thrust-halter", 3, "12"], ["b-prancha", 3, "40"]] },
