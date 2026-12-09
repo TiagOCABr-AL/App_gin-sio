@@ -306,6 +306,25 @@ async function manterEcra() {
   } catch { trinco = null; }
 }
 
+// botão de olho para ver a palavra-passe antes de a enviar
+const OLHO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const OLHO_RISCADO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M4 4l16 16"/></svg>';
+function olhos(raiz) {
+  for (const i of raiz.querySelectorAll('input[type=password]')) {
+    if (i.parentElement.classList.contains('campo-senha')) continue;
+    const w = document.createElement('span'); w.className = 'campo-senha';
+    i.replaceWith(w); w.append(i);
+    w.insertAdjacentHTML('beforeend', `<button type="button" class="ver-senha" aria-label="Mostrar palavra-passe" aria-pressed="false">${OLHO}</button>`);
+  }
+}
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('.ver-senha'); if (!b) return;
+  ev.preventDefault(); ev.stopPropagation();
+  const i = b.parentElement.querySelector('input'), ver = i.type === 'password';
+  i.type = ver ? 'text' : 'password';
+  b.innerHTML = ver ? OLHO_RISCADO : OLHO;
+  b.setAttribute('aria-label', ver ? 'Esconder palavra-passe' : 'Mostrar palavra-passe'); b.setAttribute('aria-pressed', String(ver));
+}, true);
 // ---------- modal ----------
 let fecharModal = null;
 // Cada menu aberto ocupa uma entrada no histórico do browser, para o botão "voltar" do telemóvel o fechar.
@@ -315,6 +334,7 @@ function modal(html, aoAbrir) {
   return new Promise(res => esperar().then(() => {
     const m = $('#modal');
     m.innerHTML = `<div class="caixa" role="dialog" aria-modal="true">${html}</div>`;
+    olhos(m);
     m.hidden = false;
     document.body.style.overflow = 'hidden';
     history.pushState({ d: dAtual, modal: true }, '', location.hash || '#');
@@ -993,6 +1013,7 @@ function render() {
   const html = { treino: vTreino, rotinas: vRotinas, rotina: () => vRotina(id), historico: vHistorico, treinoH: () => vTreinoH(id), progresso: vProgresso, exercicios: vExercicios, exercicio: () => vExercicio(id), medidas: vMedidas, definicoes: vDefinicoes, perfil: vPerfil, contas: vContas, bemvindo: vBemvindo }[v] || vTreino;
   const faixa = S.ativo && !edicao && v !== 'treino' ? `<a class="em-curso" href="#treino"><span>Treino em curso: <b>${esc(S.ativo.nome)}</b></span><span class="relogio" id="relogio2">${fmtRelogio(Date.now() - S.ativo.inicio)}</span></a>` : '';
   vista.innerHTML = faixa + html();
+  olhos(vista);
   if (v === 'exercicio') desenharGrafico();
   if (v === 'medidas') desenharMedidas();
   if (PRINCIPAIS.includes(v)) vista.querySelector('.topo')?.insertAdjacentHTML('beforeend', '<a class="btn lig def-link" href="#definicoes" aria-label="Definições"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm8.4 2.1-1.9-.3a6.8 6.8 0 0 0-.7-1.6l1.1-1.6-1.9-1.9-1.6 1.1a6.8 6.8 0 0 0-1.6-.7l-.3-1.9h-2.8l-.3 1.9a6.8 6.8 0 0 0-1.6.7L7.2 5.2 5.3 7.1l1.1 1.6a6.8 6.8 0 0 0-.7 1.6l-1.9.3v2.8l1.9.3c.2.6.4 1.1.7 1.6l-1.1 1.6 1.9 1.9 1.6-1.1c.5.3 1 .5 1.6.7l.3 1.9h2.8l.3-1.9c.6-.2 1.1-.4 1.6-.7l1.6 1.1 1.9-1.9-1.1-1.6c.3-.5.5-1 .7-1.6l1.9-.3z"/></svg></a>');
