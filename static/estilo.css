@@ -355,7 +355,9 @@ tr.extra td{padding-top:0;font:400 12px var(--m);color:var(--sub);text-align:lef
 .campo-senha .entrada::-ms-reveal{display:none}
 
 /* movimento: deslizar entre secções e janelas mais suaves */
-#vista{touch-action:pan-y}
+#vista{touch-action:pan-y;position:relative;z-index:0}
+.nav{z-index:30}
+.app{overflow-x:clip}
 @keyframes fundo-entra{from{opacity:0}}
 @keyframes folha-entra{from{transform:translateY(40px);opacity:0}}
 @keyframes folha-entra-c{from{transform:translateY(12px) scale(.98);opacity:0}}
