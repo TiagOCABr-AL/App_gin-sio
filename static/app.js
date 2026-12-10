@@ -67,6 +67,7 @@ async function carregar() {
   S.exercicios = d.exercicios; S.rotinas = d.rotinas; S.ativo = d.ativo;
   S.medidas = (d.medidas || []).sort((a, b) => a.data - b.data);
   DEF = { ...DEF_BASE, ...((d.definicoes || []).find(x => x.id === 'geral') || {}) }; aplicarDef();
+  NOTAS = { ...(((d.definicoes || []).find(x => x.id === 'notas-ex') || {}).notas || {}) };
   S.treinos = d.treinos.sort((a, b) => b.inicio - a.inicio);
   ordenarRotinas();
   mapaEx = null;
@@ -117,6 +118,46 @@ function recordes(T) {
     if (jaFez && melhor > antes) out.set(i, idx);
   });
   return out;
+}
+// recorde ao vivo: a série j acabou de ser marcada; bate o melhor de sempre (antes deste treino) e o melhor de hoje?
+function recordeAoVivo(T, e, j) {
+  const x = ex(e.exId), s = e.series[j];
+  if (s.tipo === 'A') return null;
+  const v = principal(x.tipo, s);
+  if (v <= 0) return null;
+  if (!S.treinos.some(t => t.inicio < T.inicio && t.id !== T.id && t.exercicios.some(y => y.exId === e.exId))) return null;
+  let hoje = 0;
+  for (const y of T.exercicios) if (y.exId === e.exId) y.series.forEach((z, k) => { if (z.feito && z.tipo !== 'A' && !(y === e && k === j)) hoje = Math.max(hoje, principal(x.tipo, z)); });
+  const antes = melhorAntes(e.exId, x.tipo, T.inicio, T.id);
+  if (v <= Math.max(antes, hoje)) return null;
+  return { nome: x.nome, serie: textoSerie(x.tipo, s), rm: x.tipo === 'kg' ? e1rm(s) : 0, antes: x.tipo === 'kg' ? antes : 0, tipo: x.tipo };
+}
+let tRec;
+function mostrarRecorde(r) {
+  const b = $('#recorde');
+  b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v3a5 5 0 0 1-10 0V4zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3M12 12v4M8 20h8M9.5 16h5l.5 4h-6z"/></svg>
+    <div><small>Novo recorde</small><b>${esc(r.nome)}</b><span>${esc(r.serie)}${r.rm ? ` · 1RM estimado <em>${fmtKg(Math.round(r.rm * 2) / 2)} kg</em>` : ''}${r.antes ? ` <i>(antes ${fmtKg(Math.round(r.antes * 2) / 2)} kg)</i>` : ''}</span></div>`;
+  b.classList.remove('ver'); void b.offsetWidth; b.classList.add('ver');
+  try { navigator.vibrate?.([60, 40, 60, 40, 120]); } catch {}
+  clearTimeout(tRec); tRec = setTimeout(() => b.classList.remove('ver'), 5000);
+}
+// notas fixas por exercício (afinações da máquina, pega, dores), guardadas no servidor
+let NOTAS = {}, tNotas;
+function notaFixa(exId) { return NOTAS[exId] || ''; }
+async function editarNotaFixa(exId) {
+  const v = await modal(`<h2>Nota fixa</h2><p class="meta" style="margin:-4px 0 10px">${esc(ex(exId).nome)} · aparece sempre que fizeres este exercício</p>
+    <textarea class="entrada" id="p-nota" rows="4" maxlength="500" placeholder="Ex.: banco na posição 4, pega média, cuidado com o ombro esquerdo">${esc(notaFixa(exId))}</textarea>
+    <div class="linha-btn" style="justify-content:flex-end;margin-top:14px">${notaFixa(exId) ? '<button class="btn lig perigo" data-r="x" style="margin-right:auto">Apagar</button>' : ''}<button class="btn lig" data-r="0">Cancelar</button><button class="btn pri" data-r="1">Guardar</button></div>`,
+    (c, f) => { setTimeout(() => $('#p-nota')?.focus(), 50); c.addEventListener('click', ev => { const b = ev.target.closest('[data-r]'); if (b) f(b.dataset.r === '1' ? $('#p-nota').value.trim() : b.dataset.r === 'x' ? '' : null); }); });
+  if (v == null) return;
+  if (v) NOTAS[exId] = v; else delete NOTAS[exId];
+  clearTimeout(tNotas); tNotas = setTimeout(() => guardar('PUT', 'definicoes/notas-ex', { id: 'notas-ex', notas: NOTAS }).catch(() => {}), 200);
+  render();
+}
+const PIONES = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3-1-6zM12 13v7"/></svg>';
+function htmlNotaFixa(exId, grande) {
+  const n = notaFixa(exId);
+  return n ? `<button class="nota-fixa${grande ? ' grande' : ''}" data-a="notaFixa" data-ex="${esc(exId)}">${PIONES}<span>${esc(n)}</span></button>` : '';
 }
 function textoSerie(tipo, s) {
   if (!s) return '';
@@ -256,7 +297,8 @@ function htmlEx(e, i, rec, letra) {
   return `<section class="ex${letra ? ' ss' : ''}${liga ? ' ss-liga' : ''}${ligaAnt ? ' ss-ant' : ''}" data-i="${i}"${corSS(letra)}>
     <div class="ex-cab"><div class="tit">${letra ? `<span class="ss-et">Superset ${letra}</span>` : ''}<h3 data-a="verEx">${esc(x.nome)}</h3><span class="meta">${liga ? 'Sem descanso: segue para o próximo' : 'Descanso ' + fmtDesc(e.descanso)}${alvo}</span></div>
     <button class="btn lig" data-a="menuEx" aria-label="Opções do exercício">•••</button></div>
-    <textarea class="ex-nota" rows="1" data-c="nota" placeholder="Notas do exercício">${esc(e.nota)}</textarea>
+    ${htmlNotaFixa(e.exId)}
+    <textarea class="ex-nota" rows="1" data-c="nota" placeholder="Notas deste treino">${esc(e.nota)}</textarea>
     ${(() => { const sg = !e.semSug && sugestao(e); return sg ? `<div class="dica"><span>${e.sugKg ? `Sugestão aplicada: ${fmtKg(e.sugKg)} kg.` : esc(sg.txt)}</span>${sg.kg && !e.sugKg ? `<button class="btn lig" data-a="aplicarSug" data-kg="${sg.kg}">Aplicar</button>` : ''}<button class="btn lig" data-a="fecharDica" data-k="semSug" aria-label="Dispensar">×</button></div>` : ''; })()}
     ${(() => { const aq = !e.semAq && !e.series.some(s => s.tipo === 'A') && !e.series.some(s => s.feito) && !edicao && aquecimento(e); return aq ? `<div class="dica"><span>Aquecimento sugerido: ${aq.map(s => `${fmtKg(s.kg)} kg × ${s.reps}`).join(' · ')}</span><button class="btn lig" data-a="addAquec">Adicionar</button><button class="btn lig" data-a="fecharDica" data-k="semAq" aria-label="Dispensar">×</button></div>` : ''; })()}
     <table class="series"><thead><tr><th>Série</th><th>Anterior</th>${cols.map(c => `<th>${c[1]}</th>`).join('')}<th></th></tr></thead><tbody>${linhas}</tbody></table>
@@ -793,6 +835,7 @@ function vExercicio(id) {
     : [['Melhor marca', melhorPor(id, s => principal(x.tipo, s), s => textoSerie(x.tipo, s))]];
   return `<button class="voltar" data-a="voltar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Voltar</button><div class="topo"><div><h1>${esc(x.nome)}</h1><p>${esc(x.grupo)} · ${esc(x.equip)} · ${esc(TIPOS[x.tipo])}</p></div>
     <div class="linha-btn">${x.base || !S.exercicios.some(e => e.id === id) ? '' : `<button class="btn lig" data-a="editarEx" data-id="${esc(id)}">Editar</button><button class="btn lig perigo" data-a="apagarEx" data-id="${esc(id)}">Apagar</button>`}</div></div>
+    ${htmlNotaFixa(id, true) || `<button class="btn lig nota-add" data-a="notaFixa" data-ex="${esc(id)}">${PIONES}Adicionar nota fixa</button>`}
     ${sessoes.length ? `<div class="recs">${recs.map(([t, r]) => `<div><b>${esc(r?.txt || '—')}</b><span>${t}</span>${r ? `<small>${esc(fDataAno.format(r.quando))}</small>` : ''}</div>`).join('')}</div>
     <div class="cartao"><div class="tabs">${mets.map(([k, t]) => `<button class="${metEx === k ? 'on' : ''}" data-a="metEx" data-m="${k}">${t}</button>`).join('')}</div>
     ${pontos.length > 1 ? `<div class="fig" id="graf" data-un="${esc(un)}"></div>` : '<p class="meta">O gráfico aparece a partir do segundo treino com este exercício.</p>'}</div>
@@ -1308,6 +1351,7 @@ const A = {
       const faltam = (COLS[ex(e.exId).tipo] || COLS.kg).filter(([f]) => s[f] == null && !(OPCIONAL[ex(e.exId).tipo] || []).includes(f));
       if (faltam.length) return aviso('Preenche ' + faltam.map(c => c[1]).join(' e ') + ' antes de marcar');
       s.feito = true;
+      if (!edicao) { const r = recordeAoVivo(T(), e, j); if (r) mostrarRecorde(r); }
       const lista = T().exercicios, i = lista.indexOf(e);
       if (!edicao) {
         if (ligadoAoSeguinte(lista, i)) { mudou(); render(); return irPara(i + 1); }
@@ -1323,7 +1367,7 @@ const A = {
     const ops = [['desc', 'Tempo de descanso: ' + fmtDesc(e.descanso)]];
     if (t.exercicios[i + 1]) ops.push(['ss', ligadoAoSeguinte(t.exercicios, i) ? 'Separar do exercício seguinte' : 'Fazer superset com o seguinte']);
     if (e.ss) ops.push(['semss', 'Tirar do superset']);
-    ops.push(['hist', 'Ver histórico e progresso'], ['sub', 'Subir'], ['desce', 'Descer'], ['troca', 'Trocar exercício'], ['del', 'Remover exercício', 'perigo']);
+    ops.push(['nota', notaFixa(e.exId) ? 'Editar nota fixa' : 'Adicionar nota fixa'], ['hist', 'Ver histórico e progresso'], ['sub', 'Subir'], ['desce', 'Descer'], ['troca', 'Trocar exercício'], ['del', 'Remover exercício', 'perigo']);
     const r = await opcoes(ex(e.exId).nome, ops);
     if (r === 'desc') { const d = await opcoes('Descanso', DESCANSOS.map(d => [String(d), d ? fmtDesc(d) : 'Sem descanso'])); if (d != null) e.descanso = +d; }
     else if (r === 'sub' && i > 0) t.exercicios.splice(i - 1, 0, t.exercicios.splice(i, 1)[0]);
@@ -1333,10 +1377,12 @@ const A = {
     else if (r === 'ss') alternarSS(t.exercicios, i);
     else if (r === 'semss') { e.ss = null; }
     else if (r === 'hist') return A.verEx(el);
+    else if (r === 'nota') return editarNotaFixa(e.exId);
     else return;
     normalizarSS(t.exercicios);
     mudou(); render();
   },
+  notaFixa: el => editarNotaFixa(el.dataset.ex),
   verEx: el => { ir('#exercicio/' + encodeURIComponent(T().exercicios[el.closest('[data-i]').dataset.i].exId)); },
   async descartar() {
     if (!await confirmar('Descartar este treino? O que registaste perde-se.', 'Descartar')) return;
