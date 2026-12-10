@@ -166,7 +166,7 @@ tr.feito .marcar svg{stroke:var(--acc-ink)}
 
 /* janelas */
 .modal{position:fixed;inset:0;z-index:40;background:rgb(10 9 8 / .6);display:flex;align-items:flex-end;justify-content:center}
-.caixa{background:var(--bg);width:100%;max-width:560px;max-height:92svh;overflow:auto;border-radius:16px 16px 0 0;padding:24px 16px calc(24px + env(safe-area-inset-bottom))}
+.caixa{background:var(--bg);width:100%;max-width:560px;max-height:calc(92dvh - var(--teclado,0px));overflow:auto;border-radius:16px 16px 0 0;padding:24px 16px calc(24px + env(safe-area-inset-bottom))}
 @media(min-width:620px){.modal{align-items:center}.caixa{border-radius:16px;padding:24px}}
 .caixa h2{margin-bottom:12px}
 .caixa .fechar{float:right}
@@ -381,3 +381,6 @@ tr.extra td{padding-top:0;font:400 12px var(--m);color:var(--sub);text-align:lef
 .rot-linha.a-arrastar .pega{cursor:grabbing;color:var(--acc)}
 .a-ordenar .pega{order:-3;flex:none}
 @media(max-width:520px){.a-ordenar .rot-linha{flex-wrap:nowrap}.a-ordenar .rot-linha .info{flex-basis:auto}}
+
+/* teclado: a janela fica acima dele */
+.modal{padding-bottom:var(--teclado,0px)}

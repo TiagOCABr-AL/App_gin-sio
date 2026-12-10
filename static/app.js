@@ -388,6 +388,19 @@ function confirmar(texto, sim = 'Confirmar', perigo = true) {
   return modal(`<p style="font-size:17px;margin:4px 0 18px">${esc(texto)}</p><div class="linha-btn" style="justify-content:flex-end"><button class="btn lig" data-r="0">Cancelar</button><button class="btn ${perigo ? 'perigo' : 'pri'}" data-r="1">${esc(sim)}</button></div>`,
     (c, f) => c.addEventListener('click', ev => { const b = ev.target.closest('[data-r]'); if (b) f(b.dataset.r === '1'); }));
 }
+// teclado do telemóvel: as janelas sobem acima dele e o campo focado fica à vista
+{
+  const vv = window.visualViewport;
+  const ajustar = () => { const t = vv ? Math.max(0, innerHeight - vv.height - vv.offsetTop) : 0; document.documentElement.style.setProperty('--teclado', t + 'px'); };
+  vv?.addEventListener('resize', ajustar); vv?.addEventListener('scroll', ajustar);
+  document.addEventListener('focusin', ev => {
+    const c = ev.target; if (!c.matches?.('input:not([type=checkbox]):not([type=file]),textarea,select')) return;
+    setTimeout(() => {
+      const r = c.getBoundingClientRect(), alto = vv ? vv.height + vv.offsetTop : innerHeight, baixo = alto - 70; // 70 px: barra de descanso/navegação
+      if (r.bottom > baixo || r.top < 60) c.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, 350);
+  });
+}
 function pedirTexto(titulo, valor) {
   return modal(`<h2>${esc(titulo)}</h2><input class="entrada" id="p-texto" value="${esc(valor)}" maxlength="200">
     <div class="linha-btn" style="justify-content:flex-end;margin-top:14px"><button class="btn lig" data-r="0">Cancelar</button><button class="btn pri" data-r="1">Guardar</button></div>`,
