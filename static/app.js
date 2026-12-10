@@ -194,7 +194,8 @@ function htmlEditor() {
   const cab = edicao
     ? `<div class="cabeca-treino"><input class="nome" data-c="nome" value="${esc(t.nome)}" aria-label="Nome do treino"><button class="btn lig" data-a="cancelarEd">Cancelar</button><button class="btn pri" data-a="guardarEd">Guardar</button></div>
        <div class="linha-btn" style="margin-bottom:14px"><label class="rotulo" style="margin:0">Início<input class="entrada" type="datetime-local" data-c="inicio" value="${esc(dtLocal(t.inicio))}"></label><label class="rotulo" style="margin:0">Duração (min)<input class="entrada" inputmode="numeric" data-c="duracao" value="${Math.round((t.fim - t.inicio) / 60000)}"></label></div>`
-    : `<div class="cabeca-treino"><input class="nome" data-c="nome" value="${esc(t.nome)}" aria-label="Nome do treino"><span class="relogio" id="relogio">${fmtRelogio(Date.now() - t.inicio)}</span><button class="btn pri" data-a="terminar">Terminar</button></div>`;
+    : `<div class="cabeca-treino so-relogio"><span class="em-direto">Em curso</span><span class="relogio" id="relogio">${fmtRelogio(Date.now() - t.inicio)}</span><button class="btn pri" data-a="terminar">Terminar</button></div>
+       <textarea class="nome-treino" data-c="nome" rows="1" aria-label="Nome do treino">${esc(t.nome)}</textarea>`;
   return cab + `<div class="resumo-vivo" id="resumo">${htmlResumo(t)}</div>` +
     (t.exercicios.length ? '' : '<p class="vazio">Ainda não há exercícios neste treino.</p>') +
     (() => { const L = letrasSS(t.exercicios); return t.exercicios.map((e, i) => htmlEx(e, i, recs.get(i), L.get(e.ss))).join(''); })() +
@@ -205,7 +206,7 @@ function htmlResumo(t) {
   let v = 0, n = 0;
   const peso = pesoEm(t.inicio);
   for (const e of t.exercicios) { const x = ex(e.exId); for (const s of e.series) if (s.feito) { n++; if (s.tipo !== 'A') v += volTotal(x, s, peso); } }
-  return `<div><b>${fmtKg(v)}</b>kg de volume</div><div><b>${n}</b>séries feitas</div><div><b>${t.exercicios.length}</b>exercícios</div>`;
+  return `<div><b>${String(fmtKg(v)).replace(/(\d),(\d)/, '$1<span class="vg">,</span>$2')}<small> kg</small></b>volume</div><div><b>${n}</b>séries feitas</div><div><b>${t.exercicios.length}</b>exercícios</div>`;
 }
 // ---------- sobrecarga progressiva e aquecimento ----------
 function topoAlvo(t) { const ns = String(t ?? '').match(/\d+([.,]\d+)?/g); return ns ? Math.max(...ns.map(num)) : null; }
@@ -401,6 +402,8 @@ function confirmar(texto, sim = 'Confirmar', perigo = true) {
     }, 350);
   });
 }
+function fecharPop() { document.querySelector('.pop-serie')?.remove(); document.removeEventListener('pointerdown', fecharPopFora, true); }
+function fecharPopFora(ev) { if (!ev.target.closest('.pop-serie')) fecharPop(); }
 function pedirTexto(titulo, valor) {
   return modal(`<h2>${esc(titulo)}</h2><input class="entrada" id="p-texto" value="${esc(valor)}" maxlength="200">
     <div class="linha-btn" style="justify-content:flex-end;margin-top:14px"><button class="btn lig" data-r="0">Cancelar</button><button class="btn pri" data-r="1">Guardar</button></div>`,
@@ -416,8 +419,8 @@ function escolherEx(varios = true) {
   const sel = [];
   return modal(`<button class="btn lig fechar" data-r="x">Fechar</button><h2>Escolher exercício</h2>
     <input class="entrada" type="search" id="p-q" placeholder="Procurar" autocomplete="off">
-    <div class="filtros"><select class="entrada" id="p-g"><option value="">Todos os músculos</option>${GRUPOS.map(g => `<option>${g}</option>`).join('')}</select>
-    <select class="entrada" id="p-e"><option value="">Todo o equipamento</option>${EQUIPAMENTOS.map(g => `<option>${g}</option>`).join('')}</select></div>
+    <div class="filtros"><select class="entrada" id="p-g"><option value="">Músculos</option>${GRUPOS.map(g => `<option>${g}</option>`).join('')}</select>
+    <select class="entrada" id="p-e"><option value="">Equipamento</option>${EQUIPAMENTOS.map(g => `<option>${g}</option>`).join('')}</select></div>
     <button class="btn lig" data-r="novo">+ Criar exercício novo</button>
     <ul class="esc-lista" id="p-l"></ul>
     <div style="position:sticky;bottom:0;background:var(--bg);padding-top:10px" ${varios ? '' : 'hidden'}><button class="btn pri larga" data-r="ok" id="p-ok" disabled>Adicionar</button></div>`,
@@ -527,8 +530,8 @@ function semRotinas() {
 function cartaoRotina(r) {
   const n = r.exercicios.length, grupos = [...new Set(r.exercicios.map(e => ex(e.exId).grupo).filter(Boolean))];
   const meta = n ? `${n} ${n === 1 ? 'exercício' : 'exercícios'}${grupos.length ? ' · ' + grupos.slice(0, 3).join(', ') + (grupos.length > 3 ? '…' : '') : ''}` : 'Sem exercícios';
-  return `<div class="rot-linha"><div class="info"><b>${esc(r.nome)}</b><span class="meta">${esc(meta)}</span></div>
-    <a class="btn lig" href="#rotina/${esc(r.id)}">Editar</a><button class="btn pri" data-a="comecarRot" data-id="${esc(r.id)}">Começar</button></div>`;
+  return `<div class="rot-linha" data-id="${esc(r.id)}"><div class="info"><b>${esc(r.nome)}</b><span class="meta">${esc(meta)}</span></div>
+    <button class="btn lig mais" data-a="menuRot" aria-label="Opções da rotina">•••</button><button class="btn pri" data-a="comecarRot" data-id="${esc(r.id)}">Começar</button></div>`;
 }
 function estatTreino(t) {
   let v = 0, n = 0;
@@ -848,8 +851,8 @@ let filtroEx = { q: '', g: '', e: '' };
 function vExercicios() {
   return `<div class="topo"><div><h1>Exercícios</h1><p>${todosEx().length} exercícios, ${S.exercicios.filter(e => !e.apagado).length} criados por ti</p></div><button class="btn pri" data-a="novoEx">Criar exercício</button></div>
     <input class="entrada" type="search" id="e-q" placeholder="Procurar" value="${esc(filtroEx.q)}" autocomplete="off">
-    <div class="filtros"><select class="entrada" id="e-g"><option value="">Todos os músculos</option>${GRUPOS.map(g => `<option ${filtroEx.g === g ? 'selected' : ''}>${g}</option>`).join('')}</select>
-    <select class="entrada" id="e-e"><option value="">Todo o equipamento</option>${EQUIPAMENTOS.map(g => `<option ${filtroEx.e === g ? 'selected' : ''}>${g}</option>`).join('')}</select></div>
+    <div class="filtros"><select class="entrada" id="e-g"><option value="">Músculos</option>${GRUPOS.map(g => `<option ${filtroEx.g === g ? 'selected' : ''}>${g}</option>`).join('')}</select>
+    <select class="entrada" id="e-e"><option value="">Equipamento</option>${EQUIPAMENTOS.map(g => `<option ${filtroEx.e === g ? 'selected' : ''}>${g}</option>`).join('')}</select></div>
     <ul class="esc-lista" id="e-l">${listaEx()}</ul>`;
 }
 function listaEx() {
@@ -1111,9 +1114,10 @@ function render() {
   const faixa = S.ativo && !edicao && v !== 'treino' ? `<a class="em-curso" href="#treino"><span>Treino em curso: <b>${esc(S.ativo.nome)}</b></span><span class="relogio" id="relogio2">${fmtRelogio(Date.now() - S.ativo.inicio)}</span></a>` : '';
   vista.innerHTML = faixa + html();
   olhos(vista);
+  vista.querySelectorAll('.numeros b, .resumo-vivo b').forEach(b => { if (/\d,\d/.test(b.innerHTML) && !b.querySelector('.vg')) b.innerHTML = b.innerHTML.replace(/(\d),(\d)/g, '$1<span class="vg">,</span>$2'); });
   if (v === 'exercicio') desenharGrafico();
   if (v === 'medidas') desenharMedidas();
-  if (PRINCIPAIS.includes(v)) vista.querySelector('.topo')?.insertAdjacentHTML('beforeend', '<a class="btn lig def-link" href="#definicoes" aria-label="Definições"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm8.4 2.1-1.9-.3a6.8 6.8 0 0 0-.7-1.6l1.1-1.6-1.9-1.9-1.6 1.1a6.8 6.8 0 0 0-1.6-.7l-.3-1.9h-2.8l-.3 1.9a6.8 6.8 0 0 0-1.6.7L7.2 5.2 5.3 7.1l1.1 1.6a6.8 6.8 0 0 0-.7 1.6l-1.9.3v2.8l1.9.3c.2.6.4 1.1.7 1.6l-1.1 1.6 1.9 1.9 1.6-1.1c.5.3 1 .5 1.6.7l.3 1.9h2.8l.3-1.9c.6-.2 1.1-.4 1.6-.7l1.6 1.1 1.9-1.9-1.1-1.6c.3-.5.5-1 .7-1.6l1.9-.3z"/></svg></a>');
+  if (PRINCIPAIS.includes(v)) vista.querySelector('.topo')?.insertAdjacentHTML('beforeend', '<a class="btn lig def-link" href="#definicoes" aria-label="Definições"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg></a>');
   manterEcra();
   document.title = (S.ativo && !edicao ? '● ' : '') + 'BIGorna';
 }
@@ -1215,6 +1219,11 @@ function irSecaoAnimado(v) {
 const A = {
   vazio: () => comecar(null),
   rotOrdenar: () => { ordenando = !ordenando; render(); },
+  async menuRot(el) {
+    const id = el.closest('[data-id]').dataset.id, r = S.rotinas.find(x => x.id === id); if (!r) return;
+    const o = await opcoes(r.nome, [['ed', 'Editar'], ['ord', 'Mudar a ordem']]);
+    if (o === 'ed') ir('#rotina/' + id); else if (o === 'ord') { ordenando = true; render(); }
+  },
   rotOrdemMover(el) {
     const id = el.closest('[data-id]').dataset.id, ids = S.rotinas.map(r => r.id), k = ids.indexOf(id), j = k + +el.dataset.d;
     if (j < 0 || j >= ids.length) return;
@@ -1256,7 +1265,23 @@ const A = {
     e.series.push(nova);
     mudou(); render();
   },
-  async tipoSerie(el) {
+  tipoSerie(el) {
+    fecharPop();
+    const i = el.closest('[data-i]').dataset.i, j = +el.closest('[data-s]').dataset.s, s = T().exercicios[i].series[j];
+    const pop = document.createElement('div'); pop.className = 'pop-serie'; pop.setAttribute('role', 'menu');
+    pop.innerHTML = [['N', '1', 'Normal'], ['A', 'A', 'Aquecimento'], ['F', 'F', 'Até à falha'], ['D', 'D', 'Drop set']].map(([k, c, t]) => `<button class="${s.tipo === k ? 'on' : ''}" data-t="${k}" role="menuitem"><span class="n-serie ${k}">${c}</span>${t}</button>`).join('') + '<button class="mais-op" data-t="mais" role="menuitem">Mais opções…</button>';
+    document.body.append(pop);
+    const b = el.getBoundingClientRect(), alt = pop.offsetHeight;
+    pop.style.left = Math.min(innerWidth - pop.offsetWidth - 8, b.left) + 'px';
+    pop.style.top = (b.bottom + 6 + alt > innerHeight - 70 ? b.top - alt - 6 : b.bottom + 6) + scrollY + 'px';
+    pop.addEventListener('click', ev => {
+      const t = ev.target.closest('[data-t]')?.dataset.t; if (!t) return; fecharPop();
+      if (t === 'mais') return A.menuSerie(el);
+      s.tipo = t; mudou(); render();
+    });
+    setTimeout(() => document.addEventListener('pointerdown', fecharPopFora, true));
+  },
+  async menuSerie(el) {
     const e = T().exercicios[el.closest('[data-i]').dataset.i], j = +el.closest('[data-s]').dataset.s;
     const s = e.series[j];
     const r = await opcoes('Série', [['N', 'Normal'], ['A', 'Aquecimento'], ['F', 'Até à falha'], ['D', 'Drop set'], ['rpe', s.rpe ? `Esforço (RPE): ${fmtN(s.rpe)}` : 'Esforço (RPE)…'], ['nota', s.nota ? 'Editar nota da série' : 'Nota da série…'], ['del', 'Remover série', 'perigo']]);
