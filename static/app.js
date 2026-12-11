@@ -309,7 +309,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) notif
 function desenharDescanso() {
   const el = $('#descanso');
   el.hidden = false;
-  el.innerHTML = `<div class="barra" id="d-barra"></div><span class="tempo" id="d-tempo"></span><button class="btn" data-d="-15">−15</button><button class="btn" data-d="15">+15</button><button class="btn" data-d="0">Saltar</button>`;
+  el.innerHTML = `<div class="barra" id="d-barra"></div><span class="tempo"><small>Descanso</small><b id="d-tempo"></b></span><button class="btn" data-d="-15">−15</button><button class="btn" data-d="15">+15</button><button class="btn" data-d="0">Saltar</button>`;
   tickDescanso();
 }
 function tickDescanso() {
@@ -317,7 +317,7 @@ function tickDescanso() {
   const falta = desc.fim - Date.now();
   if (falta <= 0) { bip(); notifFim(); desc = null; clearInterval(tDesc); $('#descanso').hidden = true; aviso('Descanso terminado'); return; }
   notifDescanso();
-  $('#d-tempo').textContent = 'Descanso ' + fmtRelogio(falta + 999);
+  $('#d-tempo').textContent = fmtRelogio(falta + 999);
   $('#d-barra').style.width = (100 * falta / (desc.total * 1000)) + '%';
 }
 function pararDescanso() { desc = null; clearInterval(tDesc); $('#descanso').hidden = true; fecharNotif(); }
