@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Navegação (spec 03 §1.1). O código Compose usa os mesmos textos em ui/nav/Rotas.kt (Separador). -->
+    <string name="nav_seccoes">Secções</string>
+    <string name="nav_treino">Treino</string>
+    <string name="nav_rotinas">Rotinas</string>
+    <string name="nav_historico">Histórico</string>
+    <string name="nav_progresso">Progresso</string>
+    <string name="nav_exercicios">Exercícios</string>
+
+    <!-- Descrições acessíveis comuns -->
+    <string name="cd_definicoes">Definições</string>
+    <string name="cd_voltar">Voltar</string>
+    <string name="a_carregar">A carregar…</string>
+    <string name="faixa_treino_em_curso">Treino em curso: %1$s</string>
+</resources>

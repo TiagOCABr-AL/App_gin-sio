@@ -1,0 +1,242 @@
+rules_version = '2';
+
+// Regras de segurança do Firestore da BIGorna.
+//
+// Estrutura (ver ARQUITETURA.md):
+//   config/app                         { admin: uid, registosAbertos: bool }   criado pela 1.ª conta
+//   nomes/{nome}                       { uid }                                  reserva do nome de utilizador
+//   utilizadores/{uid}                 { nome, criado, admin, bloqueada, perfil }
+//   utilizadores/{uid}/{coleção}/{id}  dados do utilizador (rotinas, treinos, exercicios, medidas,
+//                                      definicoes/geral, definicoes/notas-ex, estado/ativo)
+//
+// Princípios:
+// - Cada pessoa só lê e escreve a sua própria árvore. A conta principal (admin) só vê os documentos-raiz das
+//   contas (nome, datas, bloqueada), nunca os treinos dos outros.
+// - Ninguém se promove a admin nem se desbloqueia a si próprio.
+// - Uma conta bloqueada deixa de ler e gravar os seus dados (pode ainda ler o seu documento-raiz, para a app
+//   saber que está bloqueada e mostrar a mensagem).
+// - Nota sobre limites: cada escrita nas coleções do utilizador faz 1 leitura (get) do documento-raiz para
+//   ver se a conta está bloqueada. O Firestore permite até 20 destas leituras por lote (WriteBatch), por isso
+//   a app grava em lotes de no máximo 20 documentos. Apagar não faz essa leitura (lotes grandes ao apagar a conta).
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- funções auxiliares ----------
+
+    function autenticado() {
+      return request.auth != null;
+    }
+
+    function eu(uid) {
+      return autenticado() && request.auth.uid == uid;
+    }
+
+    function caminhoConfig() {
+      return /databases/$(database)/documents/config/app;
+    }
+
+    function caminhoConta(uid) {
+      return /databases/$(database)/documents/utilizadores/$(uid);
+    }
+
+    function caminhoNome(nome) {
+      return /databases/$(database)/documents/nomes/$(nome);
+    }
+
+    // A pessoa autenticada é a conta principal?
+    function eAdmin() {
+      return autenticado() && get(caminhoConfig()).data.admin == request.auth.uid;
+    }
+
+    // A conta existe e não está bloqueada (1 leitura do documento-raiz; se não existir, nega).
+    function contaAtiva(uid) {
+      return get(caminhoConta(uid)).data.get('bloqueada', false) == false;
+    }
+
+    // Mesmo formato de nome do servidor da web.
+    function nomeValido(nome) {
+      return nome is string && nome.matches('^[a-z0-9._-]{3,30}$');
+    }
+
+    // O email interno do Firebase Auth corresponde ao nome (nome@bigorna.app, ou a forma codificada
+    // h+<hex>@bigorna.app usada pela app para nomes com pontos no início/fim ou seguidos).
+    function emailDoNome(nome) {
+      return request.auth.token.email == nome + '@bigorna.app'
+        || request.auth.token.email.matches('h[+][0-9a-f]+@bigorna[.]app');
+    }
+
+    // Ids de documentos: como o servidor da web (ID_VALIDO).
+    function idValido(id) {
+      return id.matches('^[A-Za-z0-9_-]{1,64}$');
+    }
+
+    function textoAte(v, max) {
+      return v is string && v.size() <= max;
+    }
+
+    function listaAte(v, max) {
+      return v is list && v.size() <= max;
+    }
+
+    // ---------- validação da forma dos documentos do utilizador ----------
+    // Só o essencial (tipos dos campos principais e tamanhos); o limite de 1 MiB por documento é do próprio
+    // Firestore. Campos desconhecidos são aceites (a app web pode acrescentar campos).
+
+    function docComId(d, id) {
+      return d.get('id', '') == id && d.keys().size() <= 40;
+    }
+
+    function rotinaValida(d, id) {
+      return docComId(d, id)
+        && textoAte(d.get('nome', ''), 200)
+        && textoAte(d.get('notas', ''), 5000)
+        && d.get('ordem', 0) is number
+        && listaAte(d.get('exercicios', []), 100);
+    }
+
+    function treinoValido(d, id) {
+      return docComId(d, id)
+        && textoAte(d.get('nome', ''), 200)
+        && textoAte(d.get('notas', ''), 20000)
+        && d.get('inicio', 0) is number
+        && listaAte(d.get('exercicios', []), 200);
+    }
+
+    function exercicioValido(d, id) {
+      return docComId(d, id)
+        && textoAte(d.get('nome', ''), 200)
+        && d.get('tipo', 'kg') in ['kg', 'pc', 'reps', 'tempo', 'dist']
+        && d.get('apagado', false) is bool;
+    }
+
+    function medidaValida(d, id) {
+      return docComId(d, id)
+        && d.get('data', 0) is number
+        && textoAte(d.get('notas', ''), 2000);
+    }
+
+    function definicoesValidas(d, id) {
+      return (id == 'geral' && d.keys().size() <= 40)
+        || (id == 'notas-ex' && d.keys().hasOnly(['id', 'notas']) && d.get('notas', {}) is map
+            && d.get('notas', {}).size() <= 5000);
+    }
+
+    function ativoValido(d, id) {
+      return id == 'ativo'
+        && d.get('id', '') is string && idValido(d.get('id', ''))
+        && d.get('inicio', 0) is number
+        && listaAte(d.get('exercicios', []), 200)
+        && d.keys().size() <= 40;
+    }
+
+    function docValido(colecao, id, d) {
+      return (colecao == 'rotinas' && idValido(id) && rotinaValida(d, id))
+        || (colecao == 'treinos' && idValido(id) && treinoValido(d, id))
+        || (colecao == 'exercicios' && idValido(id) && exercicioValido(d, id))
+        || (colecao == 'medidas' && idValido(id) && medidaValida(d, id))
+        || (colecao == 'definicoes' && definicoesValidas(d, id))
+        || (colecao == 'estado' && ativoValido(d, id));
+    }
+
+    function colecaoConhecida(colecao) {
+      return colecao in ['rotinas', 'treinos', 'exercicios', 'medidas', 'definicoes', 'estado'];
+    }
+
+    // ---------- config/app ----------
+    match /config/app {
+      // Leitura pública: o ecrã de entrada (ainda sem sessão) precisa de saber se já há contas e se a criação
+      // de contas está aberta. Só contém o uid do admin e um booleano.
+      allow get: if true;
+
+      // Criado uma única vez (create só se ainda não existir), na mesma transação que cria a 1.ª conta,
+      // com essa conta como admin.
+      allow create: if autenticado()
+        && request.resource.data.keys().hasOnly(['admin', 'registosAbertos'])
+        && request.resource.data.admin == request.auth.uid
+        && request.resource.data.registosAbertos is bool
+        && getAfter(caminhoConta(request.auth.uid)).data.admin == true;
+
+      // Só o admin abre/fecha a criação de contas; o admin nunca muda.
+      allow update: if eAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['registosAbertos'])
+        && request.resource.data.registosAbertos is bool;
+    }
+
+    // ---------- nomes/{nome} ----------
+    match /nomes/{nome} {
+      // Qualquer pessoa autenticada pode ver se um nome existe (o registo verifica-o numa transação).
+      allow get: if autenticado();
+
+      // Reservar o nome: só para si próprio, só com o nome do seu documento de conta (criado na mesma
+      // transação) e com o email interno correspondente.
+      allow create: if autenticado()
+        && nomeValido(nome)
+        && emailDoNome(nome)
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid
+        && getAfter(caminhoConta(request.auth.uid)).data.nome == nome;
+
+      // Libertar o nome ao apagar a própria conta.
+      allow delete: if autenticado() && resource.data.uid == request.auth.uid;
+    }
+
+    // ---------- utilizadores/{uid} ----------
+    match /utilizadores/{uid} {
+      // O próprio (mesmo bloqueado, para saber que está) e o admin.
+      allow get: if eu(uid) || eAdmin();
+      // Lista de contas: só o admin.
+      allow list: if eAdmin();
+
+      // Criar a conta: na transação de registo, com o nome reservado para si e:
+      // - 1.ª conta: config/app ainda não existe e é criada na mesma transação com admin = esta conta;
+      // - restantes: criação de contas aberta e admin = false.
+      allow create: if eu(uid)
+        && request.resource.data.keys().hasOnly(['nome', 'criado', 'admin', 'bloqueada', 'perfil'])
+        && nomeValido(request.resource.data.nome)
+        && emailDoNome(request.resource.data.nome)
+        && request.resource.data.criado is int
+        && request.resource.data.bloqueada == false
+        && request.resource.data.perfil is map
+        && getAfter(caminhoNome(request.resource.data.nome)).data.uid == uid
+        && (
+          (!exists(caminhoConfig())
+            && getAfter(caminhoConfig()).data.admin == uid
+            && request.resource.data.admin == true)
+          ||
+          (exists(caminhoConfig())
+            && get(caminhoConfig()).data.registosAbertos == true
+            && request.resource.data.admin == false)
+        );
+
+      // O próprio só muda o perfil (nunca admin, bloqueada, nome ou criado).
+      // O admin só muda "bloqueada" das outras contas.
+      allow update: if (
+          eu(uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['perfil'])
+          && request.resource.data.perfil is map
+          && request.resource.data.perfil.keys().hasOnly(['nome', 'sexo', 'nascimento', 'objetivo', 'experiencia', 'altura'])
+        ) || (
+          eAdmin()
+          && uid != request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['bloqueada'])
+          && request.resource.data.bloqueada is bool
+        );
+
+      // Apagar a própria conta (a app apaga primeiro os dados). A conta principal não pode ser apagada.
+      allow delete: if eu(uid) && resource.data.get('admin', false) != true;
+
+      // ---------- dados do utilizador ----------
+      match /{colecao}/{id} {
+        allow read: if eu(uid) && colecaoConhecida(colecao) && contaAtiva(uid);
+        allow create, update: if eu(uid)
+          && colecaoConhecida(colecao)
+          && docValido(colecao, id, request.resource.data)
+          && contaAtiva(uid);
+        allow delete: if eu(uid) && colecaoConhecida(colecao);
+      }
+    }
+
+    // Tudo o resto: negado.
+  }
+}

@@ -1,0 +1,33 @@
+{
+ "exercicios": [
+  {"id": "c-remada-trx", "nome": "Remada no TRX, \"pega\" neutra", "grupo": "Costas", "equip": "Suspensão", "tipo": "pc", "pctCorp": 0.6}
+ ],
+ "treinos": [
+  {"id": "t3", "nome": "Vazio", "inicio": 1797000000000, "fim": 1797000600000, "notas": "", "exercicios": []},
+  {"id": "t2", "nome": "Cardio, leve", "inicio": 1796925900000, "notas": "linha 1\nlinha 2", "exercicios": [
+    {"exId": "b-corrida", "nota": "", "ss": null, "descanso": 90, "series": [
+      {"tipo": "N", "feito": true, "km": 5.2, "min": 30.55},
+      {"tipo": "N", "feito": true, "km": 1e-7, "seg": 12.5}
+    ]},
+    {"exId": "b-prancha", "nota": "", "descanso": 60, "series": [{"tipo": "N", "feito": true, "seg": 45}]},
+    {"exId": "c-nao-existe", "nota": "", "series": [{"tipo": "X", "feito": true, "reps": 0}]}
+  ]},
+  {"id": "t1", "nome": "Superior \"A\"", "inicio": 1795676760000, "fim": 1795680900000, "notas": "Boa, pesada", "prs": 1, "exercicios": [
+    {"exId": "b-supino-barra", "nota": "pega média", "ss": null, "descanso": 90, "series": [
+      {"tipo": "A", "feito": true, "kg": 40, "reps": 10},
+      {"tipo": "N", "feito": true, "kg": 82.5, "reps": 8, "rpe": 8.5, "nota": "custou, muito"},
+      {"tipo": "D", "feito": true, "kg": 60, "reps": 6}
+    ]},
+    {"exId": "b-elevacoes-peso", "nota": "", "ss": "sAAA", "descanso": 90, "series": [{"tipo": "N", "feito": true, "kg": 10, "reps": 6}]},
+    {"exId": "c-remada-trx", "nota": "", "ss": "sAAA", "descanso": 90, "series": [{"tipo": "F", "feito": true, "reps": 12}]},
+    {"exId": "b-flexoes", "nota": "", "ss": "sBBB", "descanso": 90, "series": [{"tipo": "N", "feito": true, "reps": 20}]},
+    {"exId": "b-flexoes-diamante", "nota": "", "ss": "sBBB", "descanso": 90, "series": [{"tipo": "N", "feito": true, "kg": 5, "reps": 10}]},
+    {"exId": "b-elevacoes-peso", "nota": "", "ss": "sAAA", "descanso": 90, "series": [{"tipo": "N", "feito": true, "kg": 12.25, "reps": 5}]}
+  ]}
+ ],
+ "medidas": [
+  {"id": "m1", "data": 1767265200000, "notas": "Medidas iniciais", "peso": 72.4, "gordura": 18.5, "cintura": 80},
+  {"id": "m2", "data": 1767870000000, "notas": "em jejum, de manhã", "peso": 71.95},
+  {"id": "m3", "data": 1768474800000, "notas": "", "braco": 35, "gemeo": 38.25}
+ ]
+}
