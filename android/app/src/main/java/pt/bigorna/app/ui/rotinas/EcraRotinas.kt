@@ -94,6 +94,14 @@ fun EcraRotinas(args: ArgsEcra) {
     LaunchedEffect(vm) {
         snapshotFlow { vm.nav.secaoPrincipal }.collect { if (it != Separador.Rotinas) pedidoOrdenar = false }
     }
+    // "Mudar a ordem" no ecrã Treinar: chega aqui já no modo ordenar.
+    val pedidoDeFora by vm.ordenarRotinas.collectAsStateWithLifecycle()
+    LaunchedEffect(pedidoDeFora) {
+        if (pedidoDeFora) {
+            pedidoOrdenar = true
+            vm.esquecerOrdenarRotinas()
+        }
+    }
 
     LazyColumn(
         state = lista,

@@ -31,6 +31,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -117,7 +118,8 @@ internal fun TreinoAoVivo(args: ArgsEcra, tvm: TreinoViewModel) {
     val info = t ?: return
     // Só usar o estado calculado se for deste treino e deste modo (evita mostrar o anterior por um instante).
     val estado = ui?.takeIf { it.treino.id == info.id && it.edicao == edicao }
-    val lista = remember(info.id) { LazyListState() }
+    // Saveable: a posição volta depois de ir a outra secção (a página do pager sai da composição) ou de uma rotação.
+    val lista = rememberSaveable(info.id, saver = LazyListState.Saver) { LazyListState() }
     var modal by remember { mutableStateOf<Modal?>(null) }
     val pedirNotificacoes = rememberPedirNotificacoes(vm)
     val fixos = if (edicao) 3 else 2

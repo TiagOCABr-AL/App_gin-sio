@@ -113,7 +113,7 @@ private fun Treinar(args: ArgsEcra) {
             titulo = r.nome,
             opcoes = buildList {
                 add(Opcao("Editar") { args.nav.abrir(Rota.RotinaEditor(r.id)) })
-                if (rotinas.size >= 2) add(Opcao("Mudar a ordem") { args.nav.irPara(Separador.Rotinas) })
+                if (rotinas.size >= 2) add(Opcao("Mudar a ordem") { vm.abrirOrdenarRotinas() })
             },
             onFechar = { menu = null },
         )

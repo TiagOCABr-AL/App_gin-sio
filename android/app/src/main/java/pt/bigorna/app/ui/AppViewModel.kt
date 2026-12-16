@@ -221,6 +221,21 @@ class AppViewModel(app: Application, private val salvo: SavedStateHandle) : Andr
         if (_recorde.value?.id == id) _recorde.value = null
     }
 
+    private val _ordenarRotinas = MutableStateFlow(false)
+    /** Pedido (uma vez) para o ecrã Rotinas abrir no modo ordenar ("Mudar a ordem" no ecrã Treinar). */
+    val ordenarRotinas: StateFlow<Boolean> = _ordenarRotinas.asStateFlow()
+
+    /** "Mudar a ordem" fora do separador Rotinas: vai para Rotinas já no modo ordenar (spec 02 §6.2). */
+    fun abrirOrdenarRotinas() {
+        _ordenarRotinas.value = true
+        nav.irPara(pt.bigorna.app.ui.nav.Separador.Rotinas)
+    }
+
+    /** O ecrã Rotinas já tratou o pedido de [ordenarRotinas]. */
+    fun esquecerOrdenarRotinas() {
+        _ordenarRotinas.value = false
+    }
+
     /** O ecrã Treino indica se está a editar um treino passado (true) ou não (false). */
     fun definirEdicaoPassada(ativa: Boolean) {
         _edicaoPassada.value = ativa
