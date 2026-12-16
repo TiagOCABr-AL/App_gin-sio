@@ -28,6 +28,7 @@ import pt.bigorna.app.ui.nav.Navegacao
 import pt.bigorna.app.ui.nav.Rota
 import pt.bigorna.core.biblioteca.Catalogo
 import pt.bigorna.core.dados.Contas
+import pt.bigorna.core.dados.Ligacao
 import pt.bigorna.core.dados.Pacote
 import pt.bigorna.core.dados.Repositorio
 import pt.bigorna.core.dados.Sessao
@@ -73,6 +74,8 @@ data class Derivados(
  * - [descanso]: descanso em curso ou null (`fim` ms, `total` s, `proxima`).
  * - [recorde]: banner de recorde a mostrar (a Raiz desenha-o).
  * - [edicaoPassada]: true enquanto o ecrã Treino edita um treino passado (esconde a faixa "treino em curso").
+ * - [ligacao]: estado da ligação ao servidor de casa; [servidor]: endereço do servidor; [avisoConta]: aviso para o
+ *   ecrã de entrada ("Sessão expirada").
  *
  * ## Interface
  * - [nav]: navegação (pilha "Rotinas é a base"): `vm.nav.abrir(Rota.TreinoDetalhe(id))`, `vm.nav.voltarOu()`…
@@ -84,7 +87,7 @@ data class Derivados(
  * para as [Contas] ([lancar] corre uma operação `suspend` e devolve o `Result` na thread principal).
  * Lógica de negócio NÃO vive aqui: está no `:core` (Analise, TreinoEmCurso, Rotinas, …).
  *
- * Para dependências menos usadas (Avisos de som/vibração, Firebase…) usar [contentor].
+ * Para dependências menos usadas (Avisos de som/vibração, contas e repositório concretos…) usar [contentor].
  */
 class AppViewModel(app: Application, private val salvo: SavedStateHandle) : AndroidViewModel(app) {
 
@@ -136,12 +139,24 @@ class AppViewModel(app: Application, private val salvo: SavedStateHandle) : Andr
     val descanso: StateFlow<EstadoDescanso?> = contentor.descanso.estado
 
     /**
-     * Mensagem da conta para o ecrã de entrada (ex.: conta bloqueada, sessão terminada), ou null.
+     * Mensagem da conta para o ecrã de entrada (ex.: "Sessão expirada"), ou null.
      * Limpar com [esquecerAvisoConta] depois de mostrar.
      */
-    val avisoConta: StateFlow<String?> = contentor.firebaseContas.aviso
+    val avisoConta: StateFlow<String?> = contentor.contas.aviso
 
-    fun esquecerAvisoConta() = contentor.firebaseContas.esquecerAviso()
+    fun esquecerAvisoConta() = contentor.contas.esquecerAviso()
+
+    /** Ligação ao servidor de casa (indicador discreto: ligado / a ligar / sem ligação — os dados ficam no telemóvel). */
+    val ligacao: StateFlow<Ligacao> = contentor.repositorio.ligacao
+
+    /** Endereço do servidor (ex.: "https://bxtjservidor.tail1234.ts.net" ou "http://192.168.1.122"). */
+    val servidor: StateFlow<String> = contentor.contas.servidor
+
+    /** Muda o endereço do servidor (normalizado: sem esquema leva https://, exceto IPs; sem barra final). */
+    fun definirServidor(url: String) = contentor.contas.definirServidor(url)
+
+    /** Sincroniza já (ex.: "puxar para atualizar"); sem ligação, volta a tentar já (e liga o Tailscale). */
+    fun sincronizarAgora() = repositorio.sincronizarAgora()
 
     private val _recorde = MutableStateFlow<RecordeUi?>(null)
     /** Banner de recorde visível (ou null). */

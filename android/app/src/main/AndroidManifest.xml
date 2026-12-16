@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Firestore / Firebase Auth -->
+    <!-- Sincronização com o servidor de casa (HTTP/HTTPS + eventos ao vivo) -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
@@ -16,11 +16,24 @@
     -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
+    <!--
+        Ligar o Tailscale quando o servidor não responde (Tailscale.ligar): a app precisa de "ver" o pacote do
+        Tailscale (visibilidade de pacotes, Android 11+) para lhe enviar a ação CONNECT_VPN.
+    -->
+    <queries>
+        <package android:name="com.tailscale.ipn" />
+    </queries>
+
+    <!--
+        networkSecurityConfig: permite HTTP simples para o servidor de casa (http://192.168.1.122 na rede local, ou
+        o IP do tailnet, cujo tráfego já vai cifrado pelo WireGuard do Tailscale). Ver res/xml/rede.xml.
+    -->
     <application
         android:name=".BigornaApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/rede"
         android:supportsRtl="true">
 
         <activity

@@ -30,7 +30,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pt.bigorna.app.ui.AppViewModel
 import pt.bigorna.app.ui.nav.EcrasBigorna
-import pt.bigorna.app.ui.nav.EcrasProvisorios
+import pt.bigorna.app.ui.EcrasReais
 import pt.bigorna.app.ui.nav.Raiz
 import pt.bigorna.app.ui.tema.BigornaTema
 import pt.bigorna.app.ui.tema.fundoBigorna
@@ -93,7 +93,7 @@ class MainActivity : ComponentActivity() {
          * Os ecrãs da app. Cada ecrã novo liga-se aqui, ex.: `EcrasBigorna(treino = { EcraTreino(it) }, …)`.
          * As rotas não preenchidas mostram um ecrã provisório.
          */
-        val ECRAS: EcrasBigorna = EcrasProvisorios
+        val ECRAS: EcrasBigorna = EcrasReais
     }
 }
 

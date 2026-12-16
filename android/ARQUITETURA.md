@@ -1,8 +1,9 @@
 # BIGorna Android — arquitetura
 
 App Android nativa (Kotlin + Jetpack Compose + Material 3) que substitui a app web BIGorna.
-Os dados vivem no **Firestore** (com cache local persistente: a app funciona sem rede) e sincronizam
-em tempo real entre dispositivos. As contas usam **Firebase Authentication** (nome de utilizador + palavra-passe).
+Os dados vivem no **servidor de casa** (`server.py`, o mesmo da app web, acessível pelo Tailscale ou na rede de
+casa) e numa **cópia local** no telemóvel: a app funciona sem rede e sincroniza em tempo real entre dispositivos.
+As contas são as do servidor (nome de utilizador + palavra-passe, sessão por token). Protocolo: `docs/PROTOCOLO.md`.
 
 Especificações de origem (extraídas da app web, verbatim): `docs/spec/01-dados-servidor.md`,
 `02-treino-rotinas.md`, `03-outros-ecras.md`, `04-design.md`. **São a fonte de verdade do comportamento.**
@@ -11,8 +12,8 @@ Especificações de origem (extraídas da app web, verbatim): `docs/spec/01-dado
 
 | módulo | o quê | depende de |
 |---|---|---|
-| `:core` | Kotlin puro (JVM, sem Android): modelos, biblioteca de exercícios, regras (volume, recordes, supersets, treino em curso, sobrecarga, aquecimento), estatísticas, importação Hevy, CSV, cópias JSON. Testado com JUnit 5 (`./gradlew :core:test`). | coroutines, serialization |
-| `:app` | Android: Firebase, serviços (descanso, notificações), ViewModels, UI Compose. | `:core`, AndroidX, Compose, Firebase |
+| `:core` | Kotlin puro (JVM, sem Android): modelos, biblioteca de exercícios, regras (volume, recordes, supersets, treino em curso, sobrecarga, aquecimento), estatísticas, importação Hevy, CSV, cópias JSON, **sincronização com o servidor** (`sync/`). Testado com JUnit 5 (`./gradlew :core:test`). | coroutines, serialization |
+| `:app` | Android: contentor (liga o `sync/` ao Android), serviços (descanso, notificações, Tailscale), ViewModels, UI Compose. | `:core`, AndroidX, Compose |
 
 Regra: **toda a lógica que não precisa de Android vive no `:core`** e tem testes. A UI só desenha e chama funções.
 
@@ -22,7 +23,8 @@ Regra: **toda a lógica que não precisa de Android vive no `:core`** e tem test
 core/src/main/kotlin/pt/bigorna/core/
   modelo/Modelos.kt          modelos @Serializable (nomes de campos = app web)       [feito]
   dados/Repositorio.kt       interfaces Repositorio, Contas, Pacote, Sessao          [feito]
-  dados/Formato.kt           JsonBigorna, Mapas (doc <-> Map para o Firestore)       [feito]
+  dados/Formato.kt           JsonBigorna, Mapas (doc <-> Map)                         [feito]
+  sync/                      cliente do servidor de casa (ver "Sincronização" abaixo)  [feito]
   util/                      Ids, Num (ler/formatar pt-PT), Datas (formatos pt-PT, durações), Constantes
   biblioteca/                Biblioteca (126 exercícios, grupos, equipamentos, PCT_CORPORAL, rotinas de exemplo),
                              Catalogo (resolução de ids), TiposEx (colunas/cabeçalhos por tipo)
@@ -35,10 +37,11 @@ core/src/main/kotlin/pt/bigorna/core/
                              medidas), Copias (ler treinos-v1 / treinos-v2, escrever treinos-v1)
 
 app/src/main/java/pt/bigorna/app/
-  BigornaApp.kt              Application: Firebase + cache persistente do Firestore
+  BigornaApp.kt              Application: contentor + ciclo de vida (primeiro plano ↔ ligação ao vivo)
   MainActivity.kt            edge-to-edge, splash, tema, raiz da UI
-  dados/                     FirestoreRepositorio, FirebaseContas, Contentor (injeção manual)
-  servico/                   Descanso (temporizador + notificação + alarme), Avisos (som, vibração)
+  dados/Contentor.kt         injeção manual: ContasServidor + RepositorioSync (ficheiros em filesDir/bigorna)
+  servico/                   Descanso (temporizador + notificação + alarme), Avisos (som, vibração),
+                             Tailscale (ligar a VPN: ação com.tailscale.ipn.CONNECT_VPN)
   ui/tema/                   cores claro/escuro + cor de destaque, tipografia (fontes), formas, grão
   ui/comp/                   componentes partilhados (botões, cabeçalho com barra, folhas/diálogos, campos,
                              menus •••, aviso/toast, gráfico de linhas, gráfico de barras, ícones)
@@ -100,25 +103,24 @@ object Recordes { fun e1rm(s: Serie): Double; fun principal(tipo: TipoEx, s: Ser
 object TextoSerie { fun de(tipo: TipoEx, s: Serie?): String }
 ```
 
-## Dados no Firestore
+## Sincronização com o servidor de casa (`core/sync/`)
 
-```
-config/app                                  { registosAbertos: bool, admin: uid }   (criado pela 1.ª conta)
-nomes/{nome}                                { uid }                                  (nome de utilizador único)
-utilizadores/{uid}                          { nome, criado, admin, bloqueada, perfil{...} }
-utilizadores/{uid}/rotinas/{id}             Rotina
-utilizadores/{uid}/treinos/{id}             Treino
-utilizadores/{uid}/exercicios/{id}          Exercicio (só os próprios)
-utilizadores/{uid}/medidas/{id}             Medida
-utilizadores/{uid}/definicoes/geral         Definicoes
-utilizadores/{uid}/definicoes/notas-ex      { notas: { exId: texto } }  (gravado por chave: notas.<exId>)
-utilizadores/{uid}/estado/ativo             Treino em curso
-```
-- Os documentos têm **a mesma forma JSON da app web** (via `Mapas`), para importar cópias sem conversões.
-- Autenticação: o nome de utilizador `ana` vira o email interno `ana@bigorna.app` (nunca mostrado).
-- Regras de segurança em `firestore.rules`.
-- Sincronização: escuta em tempo real (`addSnapshotListener`) de cada coleção; escritas locais primeiro
-  (o Firestore aplica-as logo à cache e envia quando houver rede). Terminar treino = `WriteBatch` atómico.
+Protocolo completo em `docs/PROTOCOLO.md` (documentos JSON com a forma da app web, *last-write-wins* por `ts`,
+tombstones, cursor `seq` por utilizador, `POST /api/sync`, eventos `GET /api/eventos`).
+
+| peça | o quê |
+|---|---|
+| `Transporte` / `HttpTransporte` | JSON sobre `HttpURLConnection` (Bearer, tempos limite, `{"erro"}` → exceção pt-PT; sem rede → "Sem ligação ao servidor"; 401 → `SessaoExpirada`) e leitor SSE cancelável (tempo de leitura 60 s > ping de 25 s). |
+| `ContasServidor : Contas` | entrar/registar com `"cliente":"android"` → token; sessão guardada (`sessao.json`) para abrir sem rede; 401 → ecrã de entrada com "Sessão expirada" (dados e fila ficam); sair → envia pendentes, `POST /api/sair`, apaga dados locais; entrar noutra conta apaga os dados da anterior. |
+| `RepositorioSync : Repositorio` | local primeiro: estado = base confirmada ⊕ fila de envio (uma entrada por documento, a mais recente). Envia/recebe em blocos de ≤ 2000; o eco confirma, `rejeitadas` recusa. Treino em curso: enviado 400 ms depois do último toque; terminar = treino + apagar ativo (+ rotina) com o mesmo `ts`. Notas fixas: só as chaves alteradas, juntas à versão do servidor. Ao vivo em primeiro plano (SSE; espera 1 s → 30 s; sem rede liga o Tailscale no máx. 1×/min e tenta logo de novo). |
+| `ArmazemFicheiros` | `base.jsonl` (compactada de vez em quando) + `diario.jsonl` (acrescentos baratos a cada sincronização) + `pendentes.json`; escrita atómica (temporário + fsync + mudança de nome); gravações agrupadas (300 ms) e imediatas ao ir para segundo plano. |
+
+Garantias: nenhuma alteração local se perde (fila em disco antes de qualquer envio; a ordem das gravações tolera
+cortes de energia); um documento remoto nunca substitui uma edição local mais recente; um treino terminado nunca
+ressuscita; dados estranhos do servidor nunca rebentam a app (documentos inválidos são ignorados campo a campo).
+
+Ligação: `res/xml/rede.xml` permite HTTP simples (rede de casa `http://192.168.1.122`; IP do tailnet, já cifrado
+pelo WireGuard). O manifesto declara `<queries>` para o pacote `com.tailscale.ipn`.
 
 ## Convenções
 

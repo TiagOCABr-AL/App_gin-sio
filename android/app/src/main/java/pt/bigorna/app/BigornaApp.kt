@@ -1,13 +1,9 @@
 package pt.bigorna.app
 
 import android.app.Application
-import android.util.Log
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.FirebaseFirestoreSettings
-import com.google.firebase.firestore.PersistentCacheSettings
 import pt.bigorna.app.dados.Contentor
 import pt.bigorna.app.servico.DescansoServico
 
@@ -15,14 +11,14 @@ import pt.bigorna.app.servico.DescansoServico
  * Application da BIGorna.
  *
  * Em `onCreate`, por esta ordem:
- * 1. configura o Firestore com **cache persistente de tamanho ilimitado** (a app funciona sem rede e nunca
- *    perde dados locais por limpeza da cache) — tem de ser antes de qualquer outro uso do Firestore;
- * 2. cria os canais de notificação do descanso;
- * 3. cria o [contentor] (repositório, contas, descanso, avisos);
- * 4. liga o ciclo de vida do processo: app visível/escondida → [pt.bigorna.app.servico.Descanso.appVisivel];
- *    ao ir para segundo plano envia já o treino em curso pendente (o processo pode ser morto a seguir).
- *
- * O Firebase em si é inicializado automaticamente (FirebaseInitProvider) a partir de `app/google-services.json`.
+ * 1. cria os canais de notificação do descanso;
+ * 2. cria o [contentor] (contas e repositório do servidor de casa, descanso, avisos); a sessão guardada é lida
+ *    logo e, se existir, a app abre com os dados locais mesmo sem rede;
+ * 3. liga o ciclo de vida do processo (ProcessLifecycleOwner):
+ *    - app visível → ligação ao vivo ao servidor (liga o Tailscale se o servidor não responder) e
+ *      [pt.bigorna.app.servico.Descanso.appVisivel];
+ *    - app escondida → grava já tudo no telemóvel, envia o treino em curso pendente (o processo pode ser morto a
+ *      seguir) e fecha a ligação ao vivo (sem gastar bateria em segundo plano).
  */
 class BigornaApp : Application() {
 
@@ -32,35 +28,17 @@ class BigornaApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        configurarFirestore()
         DescansoServico.criarCanais(this)
         contentor = Contentor(this)
 
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
-                contentor.descanso.appVisivel(true)
+                contentor.aoAbrir()
             }
 
             override fun onStop(owner: LifecycleOwner) {
-                contentor.firestoreRepositorio.descarregar()
-                contentor.descanso.appVisivel(false)
+                contentor.aoFechar()
             }
         })
-    }
-
-    private fun configurarFirestore() {
-        try {
-            FirebaseFirestore.getInstance().firestoreSettings = FirebaseFirestoreSettings.Builder()
-                .setLocalCacheSettings(
-                    PersistentCacheSettings.newBuilder()
-                        .setSizeBytes(FirebaseFirestoreSettings.CACHE_SIZE_UNLIMITED)
-                        .build(),
-                )
-                .build()
-        } catch (e: IllegalStateException) {
-            // Só acontece se o Firestore já tiver sido usado antes daqui; fica com a configuração por defeito
-            // (que também é persistente, com limite de 100 MB).
-            Log.w("BigornaApp", "Firestore já iniciado; configuração da cache ignorada", e)
-        }
     }
 }

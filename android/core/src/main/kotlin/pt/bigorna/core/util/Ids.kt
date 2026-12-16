@@ -7,7 +7,7 @@ import kotlin.random.Random
  * `Date.now().toString(36) + Math.random().toString(36).slice(2, 8)`
  * (epoch em ms em base 36 seguido de 6 caracteres aleatórios `[0-9a-z]`, ex.: `"m4x9k2abc1de"`).
  *
- * Os ids satisfazem `^[A-Za-z0-9_-]{1,64}$` (ids aceites pelo servidor e pelo Firestore).
+ * Os ids satisfazem `^[A-Za-z0-9_-]{1,64}$` (ids aceites pelo servidor).
  */
 object Ids {
     private const val ALFABETO = "0123456789abcdefghijklmnopqrstuvwxyz"

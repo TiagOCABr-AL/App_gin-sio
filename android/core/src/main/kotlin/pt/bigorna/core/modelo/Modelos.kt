@@ -7,7 +7,7 @@ import kotlinx.serialization.Serializable
  * Modelos de dados da BIGorna.
  *
  * Os nomes dos campos são EXATAMENTE os da app web (docs JSON guardados no servidor), para que as cópias
- * "treinos-v1"/"treinos-v2" e o Firestore usem a mesma forma. Todos os campos têm valor por defeito para
+ * "treinos-v1"/"treinos-v2" e o servidor usem a mesma forma. Todos os campos têm valor por defeito para
  * ler documentos antigos ou incompletos sem falhar (ver Json em Formato.kt).
  *
  * Datas de documentos em milissegundos desde a época (como Date.now() em JS).
@@ -205,8 +205,12 @@ data class ResumoConta(
     val uid: String,
     val nome: String,
     val admin: Boolean,
+    /** ms */
     val criado: Long,
-    val bloqueada: Boolean,
+    /** Nº de treinos guardados. */
+    val treinos: Int,
+    /** Última utilização (ms), ou null. */
+    val visto: Long?,
 )
 
 /**
