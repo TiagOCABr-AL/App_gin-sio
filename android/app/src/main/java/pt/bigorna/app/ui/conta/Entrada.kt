@@ -43,11 +43,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import pt.bigorna.app.ui.AppViewModel
 import pt.bigorna.app.ui.comp.BotaoIcone
 import pt.bigorna.app.ui.comp.BotaoPrimario
@@ -62,7 +58,6 @@ import pt.bigorna.app.ui.nav.Rota
 import pt.bigorna.app.ui.tema.Bigorna
 import pt.bigorna.app.ui.tema.fundoBigorna
 import pt.bigorna.core.dados.EstadoRegistos
-import pt.bigorna.core.dados.Sessao
 
 private val NOME_VALIDO = Regex("^[a-z0-9._-]{3,30}$")
 private val URL_PLAUSIVEL = Regex("^https?://[^\\s/]+.*$", RegexOption.IGNORE_CASE)
@@ -135,12 +130,17 @@ fun EcraEntrada(vm: AppViewModel) {
         foco.clearFocus()
         aEsperar = true
         if (modoCriar) {
+            // A navegação recomeça no Bem-vindo quando a sessão nova ficar ativa (spec 03 §11.5).
+            vm.abrirAoEntrar(Rota.BemVindo)
             vm.lancar({ registar(n, senha) }) { r ->
                 aEsperar = false
-                r.onSuccess { irParaBemVindo(vm) }
-                    .onFailure { erro = it.message?.takeIf { m -> m.isNotBlank() } ?: "Não foi possível entrar." }
+                r.onFailure {
+                    vm.abrirAoEntrar(null)
+                    erro = it.message?.takeIf { m -> m.isNotBlank() } ?: "Não foi possível entrar."
+                }
             }
         } else {
+            vm.abrirAoEntrar(null)
             vm.lancar({ entrar(n, senha) }) { r ->
                 aEsperar = false
                 r.onFailure { erro = it.message?.takeIf { m -> m.isNotBlank() } ?: "Não foi possível entrar." }
@@ -285,17 +285,5 @@ fun EcraEntrada(vm: AppViewModel) {
                 }
             }
         }
-    }
-}
-
-/**
- * Depois de criar a conta, abre o Bem-vindo. O AppViewModel recomeça a navegação no Treino quando a sessão fica
- * ativa; espera-se por isso e só depois se troca para o Bem-vindo.
- */
-private fun irParaBemVindo(vm: AppViewModel) {
-    vm.viewModelScope.launch {
-        withTimeoutOrNull(5_000) { vm.sessao.first { it is Sessao.Ativa } } ?: return@launch
-        delay(300)
-        if (vm.sessao.value is Sessao.Ativa) vm.nav.reiniciar(Rota.BemVindo)
     }
 }

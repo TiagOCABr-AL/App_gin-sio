@@ -181,14 +181,30 @@ class AppViewModel(app: Application, private val salvo: SavedStateHandle) : Andr
     init {
         viewModelScope.launch { repositorio.erros.collect { avisos.mostrar(it) } }
         viewModelScope.launch { contentor.descanso.terminou.collect { avisos.mostrar("Descanso terminado") } }
-        // Ao entrar numa conta (depois de "sem sessão"), recomeça a navegação no Treino.
+        // Ao entrar numa conta (depois de "sem sessão"), recomeça a navegação no Treino — ou na rota pedida com
+        // [abrirAoEntrar] (ex.: Bem-vindo depois de criar a conta).
         viewModelScope.launch {
             var antes: Sessao? = null
             sessao.collect { s ->
-                if (s is Sessao.Ativa && antes is Sessao.SemSessao) nav.reiniciar(Rota.Treino)
+                if (s is Sessao.Ativa && antes is Sessao.SemSessao) {
+                    val alvo = rotaAoEntrar ?: Rota.Treino
+                    rotaAoEntrar = null
+                    nav.reiniciar(alvo)
+                }
                 antes = s
             }
         }
+    }
+
+    /** Rota a abrir quando a próxima sessão começar (null = Treino). Ver [abrirAoEntrar]. */
+    private var rotaAoEntrar: Rota? = null
+
+    /**
+     * Pede que a navegação recomece em [rota] (em vez do Treino) quando a sessão que está a ser iniciada ficar
+     * ativa. Chamar ANTES de `entrar`/`registar`; se a operação falhar, chamar com null.
+     */
+    fun abrirAoEntrar(rota: Rota?) {
+        rotaAoEntrar = rota
     }
 
     /** Mostra um aviso (toast) de 3,2 s. */
@@ -313,7 +329,7 @@ class AppViewModel(app: Application, private val salvo: SavedStateHandle) : Andr
                 antes.estado.treinos === e.treinos &&
                 antes.estado.medidas === e.medidas &&
                 antes.estado.def == e.def
-            return if (reaproveitar && antes != null) {
+            return if (reaproveitar) {
                 antes.copy(estado = e)
             } else {
                 val analise = Analise(e, catalogo)

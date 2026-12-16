@@ -123,11 +123,18 @@ fun FolhaBigorna(
         ) {
             val ambito = remember(this, estado) {
                 object : FolhaScope, ColumnScope by this {
+                    /** Um toque duplo num botão não pode correr a ação duas vezes (ex.: remover duas séries). */
+                    private var aFechar = false
+
                     override fun fechar(depois: (() -> Unit)?) {
+                        if (aFechar) return
+                        aFechar = true
                         scope.launch { estado.hide() }.invokeOnCompletion {
                             if (!estado.isVisible) {
                                 onFechar()
                                 depois?.invoke()
+                            } else {
+                                aFechar = false
                             }
                         }
                     }

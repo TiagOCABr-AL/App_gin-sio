@@ -2,6 +2,7 @@ package pt.bigorna.app
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color as CorAndroid
 import android.os.Build
@@ -28,10 +29,12 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import pt.bigorna.app.servico.DescansoServico
 import pt.bigorna.app.ui.AppViewModel
 import pt.bigorna.app.ui.nav.EcrasBigorna
 import pt.bigorna.app.ui.EcrasReais
 import pt.bigorna.app.ui.nav.Raiz
+import pt.bigorna.app.ui.nav.Separador
 import pt.bigorna.app.ui.tema.BigornaTema
 import pt.bigorna.app.ui.tema.fundoBigorna
 import pt.bigorna.app.ui.tema.temaEscuro
@@ -59,6 +62,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         arranque.setKeepOnScreenCondition { vm.sessao.value is Sessao.ACarregar }
         enableEdgeToEdge()
+        // Aberta pela notificação do descanso: ir para o treino (só no primeiro arranque, não numa rotação).
+        if (savedInstanceState == null) tratarIntent(intent)
 
         setContent {
             val def by vm.def.collectAsStateWithLifecycle()
@@ -85,6 +90,20 @@ class MainActivity : ComponentActivity() {
                     Sessao.ACarregar -> Box(Modifier.fillMaxSize().fundoBigorna())
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        tratarIntent(intent)
+    }
+
+    /** Notificações do descanso (`EXTRA_ABRIR = treino`) abrem o separador Treino. */
+    private fun tratarIntent(intent: Intent?) {
+        if (intent?.getStringExtra(DescansoServico.EXTRA_ABRIR) == DescansoServico.ABRIR_TREINO) {
+            intent.removeExtra(DescansoServico.EXTRA_ABRIR)
+            if (vm.sessao.value !is Sessao.SemSessao) vm.nav.irPara(Separador.Treino)
         }
     }
 

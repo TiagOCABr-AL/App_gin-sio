@@ -118,7 +118,10 @@ fun EcraTreinoDetalhe(args: ArgsEcra, id: String) {
     val vm = args.vm
     val d by vm.derivados.collectAsStateWithLifecycle()
     val c = Bigorna.cores
-    val treino = remember(d.estado.treinos, id) { d.estado.treinos.firstOrNull { it.id == id } }
+    // Acabado de terminar, o treino pode ainda não estar nos derivados (calculados fora da thread principal).
+    val treino = remember(d.estado.treinos, id) {
+        d.estado.treinos.firstOrNull { it.id == id } ?: vm.estado.value.treinos.firstOrNull { it.id == id }
+    }
     val det = remember(treino, d.analise, c.ouroT) { treino?.let { detalhe(it, d, c.ouroT) } }
     var confirmarApagar by remember { mutableStateOf(false) }
     val comecar = rememberComecarTreino(vm)

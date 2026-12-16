@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.material3.Text
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
@@ -26,6 +27,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pt.bigorna.app.ui.comp.BotaoTexto
+import pt.bigorna.app.ui.tema.Bigorna
 import pt.bigorna.app.ui.comp.BotaoVoltar
 import pt.bigorna.app.ui.comp.Cabecalho
 import pt.bigorna.app.ui.comp.CaixaOpcao
@@ -64,7 +66,14 @@ fun EcraDefinicoes(args: ArgsEcra) {
     }
     var permitidas by remember { mutableStateOf(notificacoesPermitidas()) }
     var pedida by remember { mutableStateOf(false) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { permitidas = notificacoesPermitidas() }
+    // Android 12+: sem "Alarmes e lembretes" o alarme do fim do descanso é inexato e, com a app em segundo plano
+    // (processo congelado), o aviso pode chegar minutos depois.
+    val descanso = vm.contentor.descanso
+    var alarmeExato by remember { mutableStateOf(descanso.alarmeExato()) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        permitidas = notificacoesPermitidas()
+        alarmeExato = descanso.alarmeExato()
+    }
     val pedirPermissao = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         pedida = true
         permitidas = ok && notificacoesPermitidas()
@@ -164,6 +173,27 @@ fun EcraDefinicoes(args: ArgsEcra) {
                         },
                         modifier = Modifier.padding(start = 20.dp),
                     )
+                }
+                if ((def.som || def.vibrar || def.notif) && !alarmeExato) {
+                    descanso.intentAlarmeExato()?.let { i ->
+                        Text(
+                            "Para o fim do descanso avisar a horas com a aplicação fechada, permite “Alarmes e lembretes”.",
+                            style = Bigorna.tipo.bodyMedium,
+                            color = Bigorna.cores.sub,
+                            modifier = Modifier.padding(start = 20.dp, top = 4.dp),
+                        )
+                        BotaoTexto(
+                            "Permitir alarmes e lembretes",
+                            onClick = {
+                                try {
+                                    ctx.startActivity(i)
+                                } catch (_: RuntimeException) {
+                                    // Sem esse ecrã de definições: fica o alarme inexato.
+                                }
+                            },
+                            modifier = Modifier.padding(start = 20.dp),
+                        )
+                    }
                 }
                 CaixaOpcao("Manter o ecrã ligado durante o treino", def.ecra, { v -> mudar { it.copy(ecra = v) } })
             }

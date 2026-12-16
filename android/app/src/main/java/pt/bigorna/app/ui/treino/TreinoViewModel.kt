@@ -27,6 +27,7 @@ import pt.bigorna.app.ui.Derivados
 import pt.bigorna.app.ui.nav.Rota
 import pt.bigorna.app.ui.nav.Separador
 import pt.bigorna.core.biblioteca.TiposEx
+import pt.bigorna.core.dados.Sessao
 import pt.bigorna.core.modelo.CampoSerie
 import pt.bigorna.core.modelo.ExTreino
 import pt.bigorna.core.modelo.TipoEx
@@ -184,10 +185,23 @@ class TreinoViewModel private constructor(val vm: AppViewModel) {
 
     init {
         // Alterações vindas de fora (outro dispositivo, terminar/descartar noutro sítio).
+        // Um eco consome a escrita correspondente e as anteriores (o repositório já passou por elas); um valor que
+        // não é eco vem de fora e esquece todas. Assim um "null" antigo (descartar/terminar de há pouco) não
+        // esconde o fim do treino feito noutro dispositivo.
         escopo.launch {
             vm.ativo.collect { t ->
-                val eco = synchronized(escritos) { escritos.any { it == t } }
+                val eco = synchronized(escritos) {
+                    val k = escritos.indexOfLast { it == t }
+                    if (k >= 0) repeat(k + 1) { escritos.removeFirst() } else escritos.clear()
+                    k >= 0
+                }
                 if (!eco && t != ativoLocal) ativoLocal = t
+            }
+        }
+        // Sair da conta / sessão expirada: a edição de um treino passado não passa para a conta seguinte.
+        escopo.launch {
+            vm.sessao.collect { s ->
+                if (s !is Sessao.Ativa && edicao != null) terminarEdicao()
             }
         }
         // "Sair do separador Treino descarta a edição."
@@ -394,6 +408,9 @@ class TreinoViewModel private constructor(val vm: AppViewModel) {
 
     /** Começa um treino novo (substitui o atual sem perguntar: a confirmação é do ecrã). */
     fun comecar(modelo: ModeloTreino?) {
+        // Começar a partir de outro ecrã a meio da edição de um treino passado: a edição é descartada (senão o
+        // treino novo iria substituir a cópia em edição em vez de ficar em curso).
+        if (edicao != null) terminarEdicao()
         val novo = regras.comecar(modelo, System.currentTimeMillis())
         if (ativoLocal != null) vm.saltarDescanso()
         textos.clear()

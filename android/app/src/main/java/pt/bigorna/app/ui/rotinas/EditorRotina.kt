@@ -83,7 +83,15 @@ fun EditorRotina(args: ArgsEcra, id: String?) {
         ACarregar(Modifier.padding(args.padding))
         return
     }
-    val original = remember(id) { id?.let { i -> d.estado.rotinas.firstOrNull { it.id == i } ?: copiasRecentes[i] } }
+    // Os derivados são calculados fora da thread principal e podem ainda não ter uma rotina acabada de gravar
+    // ("Guardar como rotina", "Duplicar rotina"): procurar também no estado bruto do repositório.
+    val original = remember(id) {
+        id?.let { i ->
+            d.estado.rotinas.firstOrNull { it.id == i }
+                ?: vm.estado.value.rotinas.firstOrNull { it.id == i }
+                ?: copiasRecentes[i]
+        }
+    }
     if (id != null && original == null) {
         Column(Modifier.fillMaxSize().padding(args.padding)) {
             BotaoVoltar(onClick = { args.nav.voltarOu() })
