@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "pt.bigorna.app"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "pt.bigorna.app"
