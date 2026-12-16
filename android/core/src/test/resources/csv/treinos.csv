@@ -1,0 +1,17 @@
+﻿title,start_time,end_time,description,exercise_title,superset_id,exercise_notes,set_index,set_type,weight_kg,reps,distance_km,duration_seconds,rpe,set_notes,muscle_group
+"Superior ""A""",2026-11-26 07:06:00,2026-11-26 08:15:00,"Boa, pesada",Supino com barra,,pega média,0,warmup,40,10,,,,,Peito
+"Superior ""A""",2026-11-26 07:06:00,2026-11-26 08:15:00,"Boa, pesada",Supino com barra,,pega média,1,normal,82.5,8,,,8.5,"custou, muito",Peito
+"Superior ""A""",2026-11-26 07:06:00,2026-11-26 08:15:00,"Boa, pesada",Supino com barra,,pega média,2,dropset,60,6,,,,,Peito
+"Superior ""A""",2026-11-26 07:06:00,2026-11-26 08:15:00,"Boa, pesada",Elevações na barra com peso,0,,0,normal,10,6,,,,,Costas
+"Superior ""A""",2026-11-26 07:06:00,2026-11-26 08:15:00,"Boa, pesada","Remada no TRX, ""pega"" neutra",0,,0,failure,,12,,,,,Costas
+"Superior ""A""",2026-11-26 07:06:00,2026-11-26 08:15:00,"Boa, pesada",Flexões,1,,0,normal,,20,,,,,Peito
+"Superior ""A""",2026-11-26 07:06:00,2026-11-26 08:15:00,"Boa, pesada",Flexões diamante,1,,0,normal,5,10,,,,,Tríceps
+"Superior ""A""",2026-11-26 07:06:00,2026-11-26 08:15:00,"Boa, pesada",Elevações na barra com peso,0,,0,normal,12.25,5,,,,,Costas
+"Cardio, leve",2026-12-10 18:05:00,2026-12-10 18:05:00,"linha 1
+linha 2",Corrida,,,0,normal,,,5.2,1833,,,Cardio
+"Cardio, leve",2026-12-10 18:05:00,2026-12-10 18:05:00,"linha 1
+linha 2",Corrida,,,1,normal,,,1e-7,12.5,,,Cardio
+"Cardio, leve",2026-12-10 18:05:00,2026-12-10 18:05:00,"linha 1
+linha 2",Prancha,,,0,normal,,,,45,,,Abdominais
+"Cardio, leve",2026-12-10 18:05:00,2026-12-10 18:05:00,"linha 1
+linha 2",Exercício removido,,,0,normal,,0,,,,,

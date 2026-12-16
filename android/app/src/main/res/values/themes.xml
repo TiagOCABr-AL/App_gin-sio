@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        Tema da janela. Tudo o resto (cores, letra, formas) vem do Compose (ui/tema). As barras do sistema são
+        transparentes (edge-to-edge); a cor dos ícones é decidida em MainActivity conforme o tema da app.
+    -->
+    <style name="Theme.Bigorna" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/bigorna_fundo</item>
+        <item name="android:colorBackground">@color/bigorna_fundo</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <!-- Arranque (androidx.core:core-splashscreen): fundo #121110 e a bigorna laranja. Usado no manifest. -->
+    <style name="Theme.Bigorna.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/bigorna_arranque</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.Bigorna</item>
+    </style>
+</resources>
