@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BIGorna</string>
+
+    <!-- Canais de notificação -->
+    <string name="canal_descanso_nome">Descanso</string>
+    <string name="canal_descanso_desc">Mostra a contagem do descanso quando sais da aplicação, com +15 s e Saltar.</string>
+    <string name="canal_fim_nome">Fim do descanso</string>
+    <string name="canal_fim_desc">Avisa quando o descanso termina.</string>
+
+    <!-- Notificação contínua do descanso -->
+    <string name="notif_descanso_titulo">Descanso</string>
+    <string name="notif_descanso_termina">Termina às %1$s</string>
+    <string name="notif_a_seguir">A seguir: %1$s</string>
+    <string name="notif_mais15">+15 s</string>
+    <string name="notif_saltar">Saltar</string>
+
+    <!-- Notificação de fim -->
+    <string name="notif_fim_titulo">Descanso terminado</string>
+    <string name="notif_fim_texto">Bora para a próxima série.</string>
+</resources>
