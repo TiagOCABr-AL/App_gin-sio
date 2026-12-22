@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Sincronização com o servidor de casa (HTTP/HTTPS + eventos ao vivo) -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Descanso: notificação com contagem e aviso de fim (Android 13+ pede ao utilizador) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Vibração no fim do descanso e nos recordes -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!--
+        Alarme exato para o fim do descanso. SCHEDULE_EXACT_ALARM (o utilizador pode conceder em
+        "Alarmes e lembretes"); sem ela usa-se um alarme inexato. Não se usa USE_EXACT_ALARM: a Play Store
+        reserva-a a apps de despertador/calendário.
+    -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+
+    <!--
+        Ligar o Tailscale quando o servidor não responde (Tailscale.ligar): a app precisa de "ver" o pacote do
+        Tailscale (visibilidade de pacotes, Android 11+) para lhe enviar a ação CONNECT_VPN.
+    -->
+    <queries>
+        <package android:name="com.tailscale.ipn" />
+    </queries>
+
+    <!--
+        networkSecurityConfig: permite HTTP simples para o servidor de casa (http://192.168.1.122 na rede local, ou
+        o IP do tailnet, cujo tráfego já vai cifrado pelo WireGuard do Tailscale). Ver res/xml/rede.xml.
+    -->
+    <application
+        android:name=".BigornaApp"
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/rede"
+        android:supportsRtl="true">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Bigorna.Splash"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Ações "+15 s" / "Saltar" da notificação e alarme de fim do descanso (só intents da própria app) -->
+        <receiver
+            android:name=".servico.DescansoRecetor"
+            android:exported="false" />
+
+    </application>
+
+</manifest>

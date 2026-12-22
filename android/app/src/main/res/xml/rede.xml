@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Configuração de rede da BIGorna.
+
+    O servidor é o server.py no portátil de casa, sem HTTPS próprio. Chega-se a ele de duas formas:
+    - na rede de casa: http://192.168.1.122 (HTTP simples, só dentro da rede local);
+    - pelo Tailscale: https://<nome>.<tailnet>.ts.net (HTTPS do `tailscale serve`) ou pelo IP 100.x.y.z do
+      tailnet em HTTP. O tráfego no tailnet já vai cifrado de ponta a ponta pelo WireGuard do Tailscale.
+    Como o endereço é escolhido pelo utilizador (IP da rede de casa, IP do tailnet ou nome MagicDNS), não há uma
+    lista fixa de domínios: permite-se HTTP em texto simples e confia-se só nas autoridades do sistema para HTTPS.
+    A app não fala com mais nenhum servidor.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

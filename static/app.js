@@ -67,8 +67,9 @@ async function carregar() {
   S.exercicios = d.exercicios; S.rotinas = d.rotinas; S.ativo = d.ativo;
   S.medidas = (d.medidas || []).sort((a, b) => a.data - b.data);
   DEF = { ...DEF_BASE, ...((d.definicoes || []).find(x => x.id === 'geral') || {}) }; aplicarDef();
+  NOTAS = { ...(((d.definicoes || []).find(x => x.id === 'notas-ex') || {}).notas || {}) };
   S.treinos = d.treinos.sort((a, b) => b.inicio - a.inicio);
-  S.rotinas.sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0) || a.nome.localeCompare(b.nome));
+  ordenarRotinas();
   mapaEx = null;
 }
 
@@ -117,6 +118,46 @@ function recordes(T) {
     if (jaFez && melhor > antes) out.set(i, idx);
   });
   return out;
+}
+// recorde ao vivo: a série j acabou de ser marcada; bate o melhor de sempre (antes deste treino) e o melhor de hoje?
+function recordeAoVivo(T, e, j) {
+  const x = ex(e.exId), s = e.series[j];
+  if (s.tipo === 'A') return null;
+  const v = principal(x.tipo, s);
+  if (v <= 0) return null;
+  if (!S.treinos.some(t => t.inicio < T.inicio && t.id !== T.id && t.exercicios.some(y => y.exId === e.exId))) return null;
+  let hoje = 0;
+  for (const y of T.exercicios) if (y.exId === e.exId) y.series.forEach((z, k) => { if (z.feito && z.tipo !== 'A' && !(y === e && k === j)) hoje = Math.max(hoje, principal(x.tipo, z)); });
+  const antes = melhorAntes(e.exId, x.tipo, T.inicio, T.id);
+  if (v <= Math.max(antes, hoje)) return null;
+  return { nome: x.nome, serie: textoSerie(x.tipo, s), rm: x.tipo === 'kg' ? e1rm(s) : 0, antes: x.tipo === 'kg' ? antes : 0, tipo: x.tipo };
+}
+let tRec;
+function mostrarRecorde(r) {
+  const b = $('#recorde');
+  b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v3a5 5 0 0 1-10 0V4zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3M12 12v4M8 20h8M9.5 16h5l.5 4h-6z"/></svg>
+    <div><small>Novo recorde</small><b>${esc(r.nome)}</b><span>${esc(r.serie)}${r.rm ? ` · 1RM estimado <em>${fmtKg(Math.round(r.rm * 2) / 2)} kg</em>` : ''}${r.antes ? ` <i>(antes ${fmtKg(Math.round(r.antes * 2) / 2)} kg)</i>` : ''}</span></div>`;
+  b.classList.remove('ver'); void b.offsetWidth; b.classList.add('ver');
+  try { navigator.vibrate?.([60, 40, 60, 40, 120]); } catch {}
+  clearTimeout(tRec); tRec = setTimeout(() => b.classList.remove('ver'), 5000);
+}
+// notas fixas por exercício (afinações da máquina, pega, dores), guardadas no servidor
+let NOTAS = {}, tNotas;
+function notaFixa(exId) { return NOTAS[exId] || ''; }
+async function editarNotaFixa(exId) {
+  const v = await modal(`<h2>Nota fixa</h2><p class="meta" style="margin:-4px 0 10px">${esc(ex(exId).nome)} · aparece sempre que fizeres este exercício</p>
+    <textarea class="entrada" id="p-nota" rows="4" maxlength="500" placeholder="Ex.: banco na posição 4, pega média, cuidado com o ombro esquerdo">${esc(notaFixa(exId))}</textarea>
+    <div class="linha-btn" style="justify-content:flex-end;margin-top:14px">${notaFixa(exId) ? '<button class="btn lig perigo" data-r="x" style="margin-right:auto">Apagar</button>' : ''}<button class="btn lig" data-r="0">Cancelar</button><button class="btn pri" data-r="1">Guardar</button></div>`,
+    (c, f) => { setTimeout(() => $('#p-nota')?.focus(), 50); c.addEventListener('click', ev => { const b = ev.target.closest('[data-r]'); if (b) f(b.dataset.r === '1' ? $('#p-nota').value.trim() : b.dataset.r === 'x' ? '' : null); }); });
+  if (v == null) return;
+  if (v) NOTAS[exId] = v; else delete NOTAS[exId];
+  clearTimeout(tNotas); tNotas = setTimeout(() => guardar('PUT', 'definicoes/notas-ex', { id: 'notas-ex', notas: NOTAS }).catch(() => {}), 200);
+  render();
+}
+const PIONES = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3-1-6zM12 13v7"/></svg>';
+function htmlNotaFixa(exId, grande) {
+  const n = notaFixa(exId);
+  return n ? `<button class="nota-fixa${grande ? ' grande' : ''}" data-a="notaFixa" data-ex="${esc(exId)}">${PIONES}<span>${esc(n)}</span></button>` : '';
 }
 function textoSerie(tipo, s) {
   if (!s) return '';
@@ -194,7 +235,8 @@ function htmlEditor() {
   const cab = edicao
     ? `<div class="cabeca-treino"><input class="nome" data-c="nome" value="${esc(t.nome)}" aria-label="Nome do treino"><button class="btn lig" data-a="cancelarEd">Cancelar</button><button class="btn pri" data-a="guardarEd">Guardar</button></div>
        <div class="linha-btn" style="margin-bottom:14px"><label class="rotulo" style="margin:0">Início<input class="entrada" type="datetime-local" data-c="inicio" value="${esc(dtLocal(t.inicio))}"></label><label class="rotulo" style="margin:0">Duração (min)<input class="entrada" inputmode="numeric" data-c="duracao" value="${Math.round((t.fim - t.inicio) / 60000)}"></label></div>`
-    : `<div class="cabeca-treino"><input class="nome" data-c="nome" value="${esc(t.nome)}" aria-label="Nome do treino"><span class="relogio" id="relogio">${fmtRelogio(Date.now() - t.inicio)}</span><button class="btn pri" data-a="terminar">Terminar</button></div>`;
+    : `<div class="cabeca-treino so-relogio"><span class="em-direto">Em curso</span><span class="relogio" id="relogio">${fmtRelogio(Date.now() - t.inicio)}</span><button class="btn pri" data-a="terminar">Terminar</button></div>
+       <textarea class="nome-treino" data-c="nome" rows="1" aria-label="Nome do treino">${esc(t.nome)}</textarea>`;
   return cab + `<div class="resumo-vivo" id="resumo">${htmlResumo(t)}</div>` +
     (t.exercicios.length ? '' : '<p class="vazio">Ainda não há exercícios neste treino.</p>') +
     (() => { const L = letrasSS(t.exercicios); return t.exercicios.map((e, i) => htmlEx(e, i, recs.get(i), L.get(e.ss))).join(''); })() +
@@ -205,7 +247,7 @@ function htmlResumo(t) {
   let v = 0, n = 0;
   const peso = pesoEm(t.inicio);
   for (const e of t.exercicios) { const x = ex(e.exId); for (const s of e.series) if (s.feito) { n++; if (s.tipo !== 'A') v += volTotal(x, s, peso); } }
-  return `<div><b>${fmtKg(v)}</b>kg de volume</div><div><b>${n}</b>séries feitas</div><div><b>${t.exercicios.length}</b>exercícios</div>`;
+  return `<div><b>${String(fmtKg(v)).replace(/(\d),(\d)/, '$1<span class="vg">,</span>$2')}<small> kg</small></b>volume</div><div><b>${n}</b>séries feitas</div><div><b>${t.exercicios.length}</b>exercícios</div>`;
 }
 // ---------- sobrecarga progressiva e aquecimento ----------
 function topoAlvo(t) { const ns = String(t ?? '').match(/\d+([.,]\d+)?/g); return ns ? Math.max(...ns.map(num)) : null; }
@@ -255,7 +297,8 @@ function htmlEx(e, i, rec, letra) {
   return `<section class="ex${letra ? ' ss' : ''}${liga ? ' ss-liga' : ''}${ligaAnt ? ' ss-ant' : ''}" data-i="${i}"${corSS(letra)}>
     <div class="ex-cab"><div class="tit">${letra ? `<span class="ss-et">Superset ${letra}</span>` : ''}<h3 data-a="verEx">${esc(x.nome)}</h3><span class="meta">${liga ? 'Sem descanso: segue para o próximo' : 'Descanso ' + fmtDesc(e.descanso)}${alvo}</span></div>
     <button class="btn lig" data-a="menuEx" aria-label="Opções do exercício">•••</button></div>
-    <textarea class="ex-nota" rows="1" data-c="nota" placeholder="Notas do exercício">${esc(e.nota)}</textarea>
+    ${htmlNotaFixa(e.exId)}
+    <textarea class="ex-nota" rows="1" data-c="nota" placeholder="Notas deste treino">${esc(e.nota)}</textarea>
     ${(() => { const sg = !e.semSug && sugestao(e); return sg ? `<div class="dica"><span>${e.sugKg ? `Sugestão aplicada: ${fmtKg(e.sugKg)} kg.` : esc(sg.txt)}</span>${sg.kg && !e.sugKg ? `<button class="btn lig" data-a="aplicarSug" data-kg="${sg.kg}">Aplicar</button>` : ''}<button class="btn lig" data-a="fecharDica" data-k="semSug" aria-label="Dispensar">×</button></div>` : ''; })()}
     ${(() => { const aq = !e.semAq && !e.series.some(s => s.tipo === 'A') && !e.series.some(s => s.feito) && !edicao && aquecimento(e); return aq ? `<div class="dica"><span>Aquecimento sugerido: ${aq.map(s => `${fmtKg(s.kg)} kg × ${s.reps}`).join(' · ')}</span><button class="btn lig" data-a="addAquec">Adicionar</button><button class="btn lig" data-a="fecharDica" data-k="semAq" aria-label="Dispensar">×</button></div>` : ''; })()}
     <table class="series"><thead><tr><th>Série</th><th>Anterior</th>${cols.map(c => `<th>${c[1]}</th>`).join('')}<th></th></tr></thead><tbody>${linhas}</tbody></table>
@@ -388,6 +431,21 @@ function confirmar(texto, sim = 'Confirmar', perigo = true) {
   return modal(`<p style="font-size:17px;margin:4px 0 18px">${esc(texto)}</p><div class="linha-btn" style="justify-content:flex-end"><button class="btn lig" data-r="0">Cancelar</button><button class="btn ${perigo ? 'perigo' : 'pri'}" data-r="1">${esc(sim)}</button></div>`,
     (c, f) => c.addEventListener('click', ev => { const b = ev.target.closest('[data-r]'); if (b) f(b.dataset.r === '1'); }));
 }
+// teclado do telemóvel: as janelas sobem acima dele e o campo focado fica à vista
+{
+  const vv = window.visualViewport;
+  const ajustar = () => { const t = vv ? Math.max(0, innerHeight - vv.height - vv.offsetTop) : 0; document.documentElement.style.setProperty('--teclado', t + 'px'); };
+  vv?.addEventListener('resize', ajustar); vv?.addEventListener('scroll', ajustar);
+  document.addEventListener('focusin', ev => {
+    const c = ev.target; if (!c.matches?.('input:not([type=checkbox]):not([type=file]),textarea,select')) return;
+    setTimeout(() => {
+      const r = c.getBoundingClientRect(), alto = vv ? vv.height + vv.offsetTop : innerHeight, baixo = alto - 70; // 70 px: barra de descanso/navegação
+      if (r.bottom > baixo || r.top < 60) c.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, 350);
+  });
+}
+function fecharPop() { document.querySelector('.pop-serie')?.remove(); document.removeEventListener('pointerdown', fecharPopFora, true); }
+function fecharPopFora(ev) { if (!ev.target.closest('.pop-serie')) fecharPop(); }
 function pedirTexto(titulo, valor) {
   return modal(`<h2>${esc(titulo)}</h2><input class="entrada" id="p-texto" value="${esc(valor)}" maxlength="200">
     <div class="linha-btn" style="justify-content:flex-end;margin-top:14px"><button class="btn lig" data-r="0">Cancelar</button><button class="btn pri" data-r="1">Guardar</button></div>`,
@@ -403,8 +461,8 @@ function escolherEx(varios = true) {
   const sel = [];
   return modal(`<button class="btn lig fechar" data-r="x">Fechar</button><h2>Escolher exercício</h2>
     <input class="entrada" type="search" id="p-q" placeholder="Procurar" autocomplete="off">
-    <div class="filtros"><select class="entrada" id="p-g"><option value="">Todos os músculos</option>${GRUPOS.map(g => `<option>${g}</option>`).join('')}</select>
-    <select class="entrada" id="p-e"><option value="">Todo o equipamento</option>${EQUIPAMENTOS.map(g => `<option>${g}</option>`).join('')}</select></div>
+    <div class="filtros"><select class="entrada" id="p-g"><option value="">Músculos</option>${GRUPOS.map(g => `<option>${g}</option>`).join('')}</select>
+    <select class="entrada" id="p-e"><option value="">Equipamento</option>${EQUIPAMENTOS.map(g => `<option>${g}</option>`).join('')}</select></div>
     <button class="btn lig" data-r="novo">+ Criar exercício novo</button>
     <ul class="esc-lista" id="p-l"></ul>
     <div style="position:sticky;bottom:0;background:var(--bg);padding-top:10px" ${varios ? '' : 'hidden'}><button class="btn pri larga" data-r="ok" id="p-ok" disabled>Adicionar</button></div>`,
@@ -514,8 +572,8 @@ function semRotinas() {
 function cartaoRotina(r) {
   const n = r.exercicios.length, grupos = [...new Set(r.exercicios.map(e => ex(e.exId).grupo).filter(Boolean))];
   const meta = n ? `${n} ${n === 1 ? 'exercício' : 'exercícios'}${grupos.length ? ' · ' + grupos.slice(0, 3).join(', ') + (grupos.length > 3 ? '…' : '') : ''}` : 'Sem exercícios';
-  return `<div class="rot-linha"><div class="info"><b>${esc(r.nome)}</b><span class="meta">${esc(meta)}</span></div>
-    <a class="btn lig" href="#rotina/${esc(r.id)}">Editar</a><button class="btn pri" data-a="comecarRot" data-id="${esc(r.id)}">Começar</button></div>`;
+  return `<div class="rot-linha" data-id="${esc(r.id)}"><div class="info"><b>${esc(r.nome)}</b><span class="meta">${esc(meta)}</span></div>
+    <button class="btn lig mais" data-a="menuRot" aria-label="Opções da rotina">•••</button><button class="btn pri" data-a="comecarRot" data-id="${esc(r.id)}">Começar</button></div>`;
 }
 function estatTreino(t) {
   let v = 0, n = 0;
@@ -538,14 +596,59 @@ function avisoDisco() {
   const txt = e.disco_erro ? (e.disco_erro.includes('não está ligado') ? 'O disco das cópias não estava ligado na última cópia.' : 'A última cópia para o disco externo falhou.') : 'Há mais de 2 dias que não se faz cópia para o disco externo.';
   return `<a class="cartao clic aviso-disco" href="#definicoes"><span><b>${txt}</b><span class="meta">Confirma que o disco está ligado à corrente e ao portátil. A cópia seguinte é às 03:30.</span></span><span aria-hidden="true">›</span></a>`;
 }
+// ---------- ordem das rotinas ----------
+let ordenando = false;
+function ordenarRotinas() { S.rotinas.sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0) || a.nome.localeCompare(b.nome)); }
+const proximaOrdem = () => Math.max(-1, ...S.rotinas.map(r => r.ordem ?? 0)) + 1;
+function gravarOrdem(ids) {
+  const mapa = new Map(S.rotinas.map(r => [r.id, r]));
+  ids.forEach((id, k) => { const r = mapa.get(id); if (r && r.ordem !== k) { r.ordem = k; guardar('PUT', 'rotinas/' + r.id, r).catch(() => aviso('Não consegui guardar a ordem')); } });
+  ordenarRotinas();
+}
+function linhaOrdenar(r, k, n) {
+  return `<div class="rot-linha ordenar" data-id="${esc(r.id)}"><span class="pega" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 6h2v2H8zM14 6h2v2h-2zM8 11h2v2H8zM14 11h2v2h-2zM8 16h2v2H8zM14 16h2v2h-2z"/></svg></span>
+    <div class="info"><b>${esc(r.nome)}</b></div>
+    <button class="btn lig" data-a="rotOrdemMover" data-d="-1" aria-label="Subir" ${k ? '' : 'disabled'}>↑</button><button class="btn lig" data-a="rotOrdemMover" data-d="1" aria-label="Descer" ${k < n - 1 ? '' : 'disabled'}>↓</button></div>`;
+}
 function vRotinas() {
-  return avisoDisco() + `<div class="topo"><div><h1>Rotinas</h1><p>${S.rotinas.length} ${S.rotinas.length === 1 ? 'rotina' : 'rotinas'}, sem limite</p></div><a class="btn pri" href="#rotina/nova">Nova rotina</a></div>
-    ${S.rotinas.length ? `<div class="lista-rot">${S.rotinas.map(cartaoRotina).join('')}</div>` : semRotinas()}`;
+  if (S.rotinas.length < 2) ordenando = false;
+  const botoes = ordenando ? '<button class="btn pri" data-a="rotOrdenar">Concluído</button>'
+    : `${S.rotinas.length > 1 ? '<button class="btn lig" data-a="rotOrdenar">Ordenar</button>' : ''}<a class="btn pri" href="#rotina/nova">Nova rotina</a>`;
+  return avisoDisco() + `<div class="topo"><div><h1>Rotinas</h1><p>${ordenando ? 'Arrasta pela pega ou usa as setas' : `${S.rotinas.length} ${S.rotinas.length === 1 ? 'rotina' : 'rotinas'}, sem limite`}</p></div><div class="linha-btn">${botoes}</div></div>
+    ${S.rotinas.length ? `<div class="lista-rot${ordenando ? ' a-ordenar' : ''}">${ordenando ? S.rotinas.map((r, k) => linhaOrdenar(r, k, S.rotinas.length)).join('') : S.rotinas.map(cartaoRotina).join('')}</div>` : semRotinas()}`;
+}
+// arrastar (dedo ou rato) pela pega
+{
+  let arr = null;
+  document.addEventListener('pointerdown', ev => {
+    const pega = ev.target.closest('.a-ordenar .pega'); if (!pega) return;
+    ev.preventDefault();
+    const linha = pega.closest('.rot-linha');
+    arr = { linha, lista: linha.parentElement, id: ev.pointerId, ordemInicial: [...linha.parentElement.children].map(l => l.dataset.id) };
+    linha.classList.add('a-arrastar'); pega.setPointerCapture(ev.pointerId);
+  });
+  document.addEventListener('pointermove', ev => {
+    if (!arr || ev.pointerId !== arr.id) return;
+    const outras = [...arr.lista.children].filter(l => l !== arr.linha);
+    const antes = outras.find(l => { const b = l.getBoundingClientRect(); return ev.clientY < b.top + b.height / 2; });
+    if (antes) { if (arr.linha.nextElementSibling !== antes) arr.lista.insertBefore(arr.linha, antes); }
+    else if (arr.lista.lastElementChild !== arr.linha) arr.lista.appendChild(arr.linha);
+    // deslocar a página quando se arrasta perto das margens
+    if (ev.clientY < 80) scrollBy(0, -8); else if (ev.clientY > innerHeight - 120) scrollBy(0, 8);
+  });
+  const largar = ev => {
+    if (!arr || ev.pointerId !== arr.id) return;
+    const ids = [...arr.lista.children].map(l => l.dataset.id), mudou = ids.join() !== arr.ordemInicial.join();
+    arr.linha.classList.remove('a-arrastar'); arr = null;
+    if (mudou) { gravarOrdem(ids); render(); }
+  };
+  document.addEventListener('pointerup', largar);
+  document.addEventListener('pointercancel', largar);
 }
 function vRotina(id) {
   if (!rotEd || rotEd.id !== id && !(id === 'nova' && rotEd.nova)) {
     const r = S.rotinas.find(x => x.id === id);
-    rotEd = r ? copia(r) : { id: uid(), nova: true, nome: '', notas: '', exercicios: [], ordem: S.rotinas.length };
+    rotEd = r ? copia(r) : { id: uid(), nova: true, nome: '', notas: '', exercicios: [], ordem: proximaOrdem() };
   }
   const r = rotEd;
   return `<div class="topo"><h1>${r.nova ? 'Nova rotina' : 'Editar rotina'}</h1><div class="linha-btn"><button class="btn lig" data-a="rotCancelar">Cancelar</button><button class="btn pri" data-a="rotGuardar">Guardar</button></div></div>
@@ -732,6 +835,7 @@ function vExercicio(id) {
     : [['Melhor marca', melhorPor(id, s => principal(x.tipo, s), s => textoSerie(x.tipo, s))]];
   return `<button class="voltar" data-a="voltar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Voltar</button><div class="topo"><div><h1>${esc(x.nome)}</h1><p>${esc(x.grupo)} · ${esc(x.equip)} · ${esc(TIPOS[x.tipo])}</p></div>
     <div class="linha-btn">${x.base || !S.exercicios.some(e => e.id === id) ? '' : `<button class="btn lig" data-a="editarEx" data-id="${esc(id)}">Editar</button><button class="btn lig perigo" data-a="apagarEx" data-id="${esc(id)}">Apagar</button>`}</div></div>
+    ${htmlNotaFixa(id, true) || `<button class="btn lig nota-add" data-a="notaFixa" data-ex="${esc(id)}">${PIONES}Adicionar nota fixa</button>`}
     ${sessoes.length ? `<div class="recs">${recs.map(([t, r]) => `<div><b>${esc(r?.txt || '—')}</b><span>${t}</span>${r ? `<small>${esc(fDataAno.format(r.quando))}</small>` : ''}</div>`).join('')}</div>
     <div class="cartao"><div class="tabs">${mets.map(([k, t]) => `<button class="${metEx === k ? 'on' : ''}" data-a="metEx" data-m="${k}">${t}</button>`).join('')}</div>
     ${pontos.length > 1 ? `<div class="fig" id="graf" data-un="${esc(un)}"></div>` : '<p class="meta">O gráfico aparece a partir do segundo treino com este exercício.</p>'}</div>
@@ -790,8 +894,8 @@ let filtroEx = { q: '', g: '', e: '' };
 function vExercicios() {
   return `<div class="topo"><div><h1>Exercícios</h1><p>${todosEx().length} exercícios, ${S.exercicios.filter(e => !e.apagado).length} criados por ti</p></div><button class="btn pri" data-a="novoEx">Criar exercício</button></div>
     <input class="entrada" type="search" id="e-q" placeholder="Procurar" value="${esc(filtroEx.q)}" autocomplete="off">
-    <div class="filtros"><select class="entrada" id="e-g"><option value="">Todos os músculos</option>${GRUPOS.map(g => `<option ${filtroEx.g === g ? 'selected' : ''}>${g}</option>`).join('')}</select>
-    <select class="entrada" id="e-e"><option value="">Todo o equipamento</option>${EQUIPAMENTOS.map(g => `<option ${filtroEx.e === g ? 'selected' : ''}>${g}</option>`).join('')}</select></div>
+    <div class="filtros"><select class="entrada" id="e-g"><option value="">Músculos</option>${GRUPOS.map(g => `<option ${filtroEx.g === g ? 'selected' : ''}>${g}</option>`).join('')}</select>
+    <select class="entrada" id="e-e"><option value="">Equipamento</option>${EQUIPAMENTOS.map(g => `<option ${filtroEx.e === g ? 'selected' : ''}>${g}</option>`).join('')}</select></div>
     <ul class="esc-lista" id="e-l">${listaEx()}</ul>`;
 }
 function listaEx() {
@@ -1048,13 +1152,15 @@ function render() {
   const id = arg ? decodeURIComponent(arg) : '';
   document.querySelectorAll('.nav a').forEach(a => a.classList.toggle('on', a.dataset.v === (v in SECAO ? SECAO[v] : 'treino')));
   if (v !== 'rotina') rotEd = null;
+  if (v !== 'rotinas') ordenando = false;
   const html = { treino: vTreino, rotinas: vRotinas, rotina: () => vRotina(id), historico: vHistorico, treinoH: () => vTreinoH(id), progresso: vProgresso, exercicios: vExercicios, exercicio: () => vExercicio(id), medidas: vMedidas, definicoes: vDefinicoes, perfil: vPerfil, contas: vContas, bemvindo: vBemvindo }[v] || vTreino;
   const faixa = S.ativo && !edicao && v !== 'treino' ? `<a class="em-curso" href="#treino"><span>Treino em curso: <b>${esc(S.ativo.nome)}</b></span><span class="relogio" id="relogio2">${fmtRelogio(Date.now() - S.ativo.inicio)}</span></a>` : '';
   vista.innerHTML = faixa + html();
   olhos(vista);
+  vista.querySelectorAll('.numeros b, .resumo-vivo b').forEach(b => { if (/\d,\d/.test(b.innerHTML) && !b.querySelector('.vg')) b.innerHTML = b.innerHTML.replace(/(\d),(\d)/g, '$1<span class="vg">,</span>$2'); });
   if (v === 'exercicio') desenharGrafico();
   if (v === 'medidas') desenharMedidas();
-  if (PRINCIPAIS.includes(v)) vista.querySelector('.topo')?.insertAdjacentHTML('beforeend', '<a class="btn lig def-link" href="#definicoes" aria-label="Definições"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm8.4 2.1-1.9-.3a6.8 6.8 0 0 0-.7-1.6l1.1-1.6-1.9-1.9-1.6 1.1a6.8 6.8 0 0 0-1.6-.7l-.3-1.9h-2.8l-.3 1.9a6.8 6.8 0 0 0-1.6.7L7.2 5.2 5.3 7.1l1.1 1.6a6.8 6.8 0 0 0-.7 1.6l-1.9.3v2.8l1.9.3c.2.6.4 1.1.7 1.6l-1.1 1.6 1.9 1.9 1.6-1.1c.5.3 1 .5 1.6.7l.3 1.9h2.8l.3-1.9c.6-.2 1.1-.4 1.6-.7l1.6 1.1 1.9-1.9-1.1-1.6c.3-.5.5-1 .7-1.6l1.9-.3z"/></svg></a>');
+  if (PRINCIPAIS.includes(v)) vista.querySelector('.topo')?.insertAdjacentHTML('beforeend', '<a class="btn lig def-link" href="#definicoes" aria-label="Definições"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg></a>');
   manterEcra();
   document.title = (S.ativo && !edicao ? '● ' : '') + 'BIGorna';
 }
@@ -1085,31 +1191,88 @@ function mudouHash() {
   if (depoisDeVoltar) { const h = depoisDeVoltar; depoisDeVoltar = null; history.replaceState({ d: dAtual }, '', h); }
   if (edicao && !location.hash.startsWith('#treino')) edicao = null;
   render();
+  animarEntrada();
   if (location.hash !== ultimoHash) window.scrollTo(0, 0);
   ultimoHash = location.hash;
 }
 window.addEventListener('hashchange', mudouHash);
-document.querySelector('.nav').addEventListener('click', ev => { const a = ev.target.closest('a[data-v]'); if (!a) return; ev.preventDefault(); irSecao(a.dataset.v); });
-// deslizar para o lado muda de secção
+document.querySelector('.nav').addEventListener('click', ev => { const a = ev.target.closest('a[data-v]'); if (!a) return; ev.preventDefault(); irSecaoAnimado(a.dataset.v); });
+// deslizar para o lado muda de secção: o ecrã acompanha o dedo e assenta com uma animação suave
+const reduzMov = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const SUAVE = 'cubic-bezier(.22,.8,.3,1)';
+let entrada = 0, saidaPend = null; // direção da próxima entrada animada (1 = vem da direita, -1 = da esquerda)
+function animarEntrada() {
+  const dir = entrada; entrada = 0;
+  if (saidaPend) { saidaPend.cancel(); saidaPend = null; }
+  if (!dir || reduzMov() || !vista.animate) return;
+  vista.animate([{ transform: `translateX(${dir * 56}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 320, easing: SUAVE });
+}
+function irSecaoAnimado(v) {
+  const i = PRINCIPAIS.indexOf(secaoAtual()), j = PRINCIPAIS.indexOf(v);
+  entrada = i < 0 || j < 0 || i === j ? 0 : (j > i ? 1 : -1);
+  irSecao(v);
+}
 {
-  let x0 = null, y0 = 0, t0 = 0;
+  let x0 = null, y0 = 0, t0 = 0, dx = 0, modo = null, temProx = false, ultX = 0, ultT = 0, vel = 0;
+  const larg = () => vista.clientWidth || innerWidth;
+  const por = (x, op) => { vista.style.transform = x ? `translateX(${x}px)` : ''; vista.style.opacity = op == null ? '' : op; };
   vista.addEventListener('touchstart', ev => {
     const t = ev.target;
-    if (ev.touches.length !== 1 || fecharModal || t.closest('input,textarea,select,.tabs,.scroll,.fig,.series,.filtros')) { x0 = null; return; }
-    x0 = ev.touches[0].clientX; y0 = ev.touches[0].clientY; t0 = Date.now();
+    if (ev.touches.length !== 1 || fecharModal || t.closest('input,textarea,select,.tabs,.scroll,.fig,.series,.filtros,.cal-grelha,.a-ordenar') || PRINCIPAIS.indexOf(secaoAtual()) < 0) { x0 = null; return; }
+    x0 = ultX = ev.touches[0].clientX; y0 = ev.touches[0].clientY; t0 = ultT = Date.now(); dx = 0; vel = 0; modo = null;
+    vista.getAnimations?.().forEach(a => a.cancel());
   }, { passive: true });
-  vista.addEventListener('touchend', ev => {
+  vista.addEventListener('touchmove', ev => {
     if (x0 == null) return;
-    const dx = ev.changedTouches[0].clientX - x0, dy = ev.changedTouches[0].clientY - y0; x0 = null;
-    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.8 || Date.now() - t0 > 700) return;
-    const v = secaoAtual(), i = PRINCIPAIS.indexOf(v); if (i < 0) return;
-    const n = PRINCIPAIS[i + (dx < 0 ? 1 : -1)]; if (n) irSecao(n);
+    const x = ev.touches[0].clientX, y = ev.touches[0].clientY;
+    if (!modo) {
+      const ax = Math.abs(x - x0), ay = Math.abs(y - y0);
+      if (ax < 8 && ay < 8) return;
+      modo = ax > ay * 1.3 ? 'h' : 'v';
+      if (modo === 'v') { x0 = null; return; }
+      const i = PRINCIPAIS.indexOf(secaoAtual());
+      temProx = d => !!PRINCIPAIS[i + d];
+      vista.style.willChange = 'transform';
+    }
+    const agora = Date.now(); vel = (x - ultX) / Math.max(1, agora - ultT) * .6 + vel * .4; ultX = x; ultT = agora;
+    dx = x - x0;
+    const pode = temProx(dx < 0 ? 1 : -1);
+    const mov = pode ? dx : dx * .2; // resistência quando não há secção para esse lado
+    if (!reduzMov()) por(mov, pode ? 1 - Math.min(.35, Math.abs(mov) / larg() * .5) : null);
   }, { passive: true });
+  const fim = () => {
+    if (x0 == null || modo !== 'h') { x0 = null; return; }
+    x0 = null; vista.style.willChange = '';
+    const dir = dx < 0 ? 1 : -1, w = larg();
+    const vai = temProx(dir) && (Math.abs(dx) > w * .28 || (Math.abs(vel) > .45 && Math.sign(vel) === -dir && Math.abs(dx) > 30));
+    const atual = vista.style.transform, op = vista.style.opacity || 1;
+    por(0);
+    if (reduzMov() || !vista.animate) { if (vai) irSecao(PRINCIPAIS[PRINCIPAIS.indexOf(secaoAtual()) + dir]); return; }
+    if (!vai) { if (atual) vista.animate([{ transform: atual, opacity: op }, { transform: 'none', opacity: 1 }], { duration: 300, easing: SUAVE }); return; }
+    const n = PRINCIPAIS[PRINCIPAIS.indexOf(secaoAtual()) + dir];
+    const saida = vista.animate([{ transform: atual || 'none', opacity: op }, { transform: `translateX(${-dir * w * .45}px)`, opacity: 0 }], { duration: 200, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
+    saidaPend = saida;
+    saida.onfinish = () => { entrada = dir; irSecao(n); setTimeout(() => { if (saidaPend === saida) { saida.cancel(); saidaPend = null; } }, 800); };
+  };
+  vista.addEventListener('touchend', fim, { passive: true });
+  vista.addEventListener('touchcancel', () => { if (x0 != null && modo === 'h') { dx = 0; fim(); } x0 = null; }, { passive: true });
 }
 
 // ---------- ações ----------
 const A = {
   vazio: () => comecar(null),
+  rotOrdenar: () => { ordenando = !ordenando; render(); },
+  async menuRot(el) {
+    const id = el.closest('[data-id]').dataset.id, r = S.rotinas.find(x => x.id === id); if (!r) return;
+    const o = await opcoes(r.nome, [['ed', 'Editar'], ['ord', 'Mudar a ordem']]);
+    if (o === 'ed') ir('#rotina/' + id); else if (o === 'ord') { ordenando = true; render(); }
+  },
+  rotOrdemMover(el) {
+    const id = el.closest('[data-id]').dataset.id, ids = S.rotinas.map(r => r.id), k = ids.indexOf(id), j = k + +el.dataset.d;
+    if (j < 0 || j >= ids.length) return;
+    [ids[k], ids[j]] = [ids[j], ids[k]]; gravarOrdem(ids); render();
+    vista.querySelector(`.rot-linha[data-id="${CSS.escape(id)}"] [data-d="${el.dataset.d}"]:not([disabled])`)?.focus();
+  },
   aplicarSug(el) { const e = T().exercicios[el.closest('[data-i]').dataset.i]; e.sugKg = +el.dataset.kg; mudou(); render(); },
   fecharDica(el) { const e = T().exercicios[el.closest('[data-i]').dataset.i]; e[el.dataset.k] = true; mudou(); render(); },
   addAquec(el) { const e = T().exercicios[el.closest('[data-i]').dataset.i], aq = aquecimento(e); if (aq) e.series.unshift(...aq); mudou(); render(); },
@@ -1145,7 +1308,23 @@ const A = {
     e.series.push(nova);
     mudou(); render();
   },
-  async tipoSerie(el) {
+  tipoSerie(el) {
+    fecharPop();
+    const i = el.closest('[data-i]').dataset.i, j = +el.closest('[data-s]').dataset.s, s = T().exercicios[i].series[j];
+    const pop = document.createElement('div'); pop.className = 'pop-serie'; pop.setAttribute('role', 'menu');
+    pop.innerHTML = [['N', '1', 'Normal'], ['A', 'A', 'Aquecimento'], ['F', 'F', 'Até à falha'], ['D', 'D', 'Drop set']].map(([k, c, t]) => `<button class="${s.tipo === k ? 'on' : ''}" data-t="${k}" role="menuitem"><span class="n-serie ${k}">${c}</span>${t}</button>`).join('') + '<button class="mais-op" data-t="mais" role="menuitem">Mais opções…</button>';
+    document.body.append(pop);
+    const b = el.getBoundingClientRect(), alt = pop.offsetHeight;
+    pop.style.left = Math.min(innerWidth - pop.offsetWidth - 8, b.left) + 'px';
+    pop.style.top = (b.bottom + 6 + alt > innerHeight - 70 ? b.top - alt - 6 : b.bottom + 6) + scrollY + 'px';
+    pop.addEventListener('click', ev => {
+      const t = ev.target.closest('[data-t]')?.dataset.t; if (!t) return; fecharPop();
+      if (t === 'mais') return A.menuSerie(el);
+      s.tipo = t; mudou(); render();
+    });
+    setTimeout(() => document.addEventListener('pointerdown', fecharPopFora, true));
+  },
+  async menuSerie(el) {
     const e = T().exercicios[el.closest('[data-i]').dataset.i], j = +el.closest('[data-s]').dataset.s;
     const s = e.series[j];
     const r = await opcoes('Série', [['N', 'Normal'], ['A', 'Aquecimento'], ['F', 'Até à falha'], ['D', 'Drop set'], ['rpe', s.rpe ? `Esforço (RPE): ${fmtN(s.rpe)}` : 'Esforço (RPE)…'], ['nota', s.nota ? 'Editar nota da série' : 'Nota da série…'], ['del', 'Remover série', 'perigo']]);
@@ -1172,6 +1351,7 @@ const A = {
       const faltam = (COLS[ex(e.exId).tipo] || COLS.kg).filter(([f]) => s[f] == null && !(OPCIONAL[ex(e.exId).tipo] || []).includes(f));
       if (faltam.length) return aviso('Preenche ' + faltam.map(c => c[1]).join(' e ') + ' antes de marcar');
       s.feito = true;
+      if (!edicao) { const r = recordeAoVivo(T(), e, j); if (r) mostrarRecorde(r); }
       const lista = T().exercicios, i = lista.indexOf(e);
       if (!edicao) {
         if (ligadoAoSeguinte(lista, i)) { mudou(); render(); return irPara(i + 1); }
@@ -1187,7 +1367,7 @@ const A = {
     const ops = [['desc', 'Tempo de descanso: ' + fmtDesc(e.descanso)]];
     if (t.exercicios[i + 1]) ops.push(['ss', ligadoAoSeguinte(t.exercicios, i) ? 'Separar do exercício seguinte' : 'Fazer superset com o seguinte']);
     if (e.ss) ops.push(['semss', 'Tirar do superset']);
-    ops.push(['hist', 'Ver histórico e progresso'], ['sub', 'Subir'], ['desce', 'Descer'], ['troca', 'Trocar exercício'], ['del', 'Remover exercício', 'perigo']);
+    ops.push(['nota', notaFixa(e.exId) ? 'Editar nota fixa' : 'Adicionar nota fixa'], ['hist', 'Ver histórico e progresso'], ['sub', 'Subir'], ['desce', 'Descer'], ['troca', 'Trocar exercício'], ['del', 'Remover exercício', 'perigo']);
     const r = await opcoes(ex(e.exId).nome, ops);
     if (r === 'desc') { const d = await opcoes('Descanso', DESCANSOS.map(d => [String(d), d ? fmtDesc(d) : 'Sem descanso'])); if (d != null) e.descanso = +d; }
     else if (r === 'sub' && i > 0) t.exercicios.splice(i - 1, 0, t.exercicios.splice(i, 1)[0]);
@@ -1197,10 +1377,12 @@ const A = {
     else if (r === 'ss') alternarSS(t.exercicios, i);
     else if (r === 'semss') { e.ss = null; }
     else if (r === 'hist') return A.verEx(el);
+    else if (r === 'nota') return editarNotaFixa(e.exId);
     else return;
     normalizarSS(t.exercicios);
     mudou(); render();
   },
+  notaFixa: el => editarNotaFixa(el.dataset.ex),
   verEx: el => { ir('#exercicio/' + encodeURIComponent(T().exercicios[el.closest('[data-i]').dataset.i].exId)); },
   async descartar() {
     if (!await confirmar('Descartar este treino? O que registaste perde-se.', 'Descartar')) return;
@@ -1278,7 +1460,7 @@ const A = {
   },
   async paraRotina(el) {
     const t = S.treinos.find(x => x.id === el.dataset.id);
-    const doc = { id: uid(), nome: t.nome, notas: '', ordem: S.rotinas.length, exercicios: t.exercicios.map(e => ({ exId: e.exId, series: e.series.filter(s => s.tipo !== 'A').length || e.series.length, reps: String(e.series.at(-1).reps ?? e.series.at(-1).seg ?? ''), kg: e.series.at(-1).kg ?? null, descanso: e.descanso ?? 90, ss: e.ss || null })) };
+    const doc = { id: uid(), nome: t.nome, notas: '', ordem: proximaOrdem(), exercicios: t.exercicios.map(e => ({ exId: e.exId, series: e.series.filter(s => s.tipo !== 'A').length || e.series.length, reps: String(e.series.at(-1).reps ?? e.series.at(-1).seg ?? ''), kg: e.series.at(-1).kg ?? null, descanso: e.descanso ?? 90, ss: e.ss || null })) };
     try { await guardar('PUT', 'rotinas/' + doc.id, doc); } catch { return; }
     S.rotinas.push(doc); ir('#rotina/' + doc.id);
   },
@@ -1293,10 +1475,10 @@ const A = {
     if (!r.nome) return aviso('Dá um nome à rotina');
     delete r.nova;
     try { await guardar('PUT', 'rotinas/' + r.id, r); } catch { return; }
-    S.rotinas = S.rotinas.filter(x => x.id !== r.id).concat(r); rotEd = null; aviso('Rotina guardada'); voltar('#rotinas');
+    { const k = S.rotinas.findIndex(x => x.id === r.id); if (k >= 0) S.rotinas[k] = r; else S.rotinas.push(r); } ordenarRotinas(); rotEd = null; aviso('Rotina guardada'); voltar('#rotinas');
   },
   async rotDuplicar() {
-    const r = copia(rotEd); r.id = uid(); r.nome += ' (cópia)'; r.ordem = S.rotinas.length; delete r.nova;
+    const r = copia(rotEd); r.id = uid(); r.nome += ' (cópia)'; r.ordem = proximaOrdem(); delete r.nova;
     try { await guardar('PUT', 'rotinas/' + r.id, r); } catch { return; }
     S.rotinas.push(r); rotEd = null; ir('#rotina/' + r.id);
   },

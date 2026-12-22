@@ -74,17 +74,19 @@ def exportar():
             pacote[c] = [json.loads(r[0]) for r in con.execute(f"SELECT dados FROM {c} ORDER BY id")] if c in tabelas else []
         con.close()
         return pacote
+    # documentos apagados (tombstones da sincronização) não entram na cópia legível
+    vivos = " AND apagado=0" if "apagado" in {r[1] for r in con.execute("PRAGMA table_info(rotinas)")} else ""
     pacote = {"formato": "treinos-v2", "exportado": time.strftime("%Y-%m-%d %H:%M"), "contas": []}
     for uid, nome, perfil in con.execute("SELECT id, nome, perfil FROM utilizadores ORDER BY id").fetchall():
         sec = {"formato": "treinos-v1", "nome": nome, "perfil": json.loads(perfil or "{}")}
         for c in COLECOES:
-            sec[c] = [json.loads(r[0]) for r in con.execute(f"SELECT dados FROM {c} WHERE uid=? ORDER BY id", (uid,))]
+            sec[c] = [json.loads(r[0]) for r in con.execute(f"SELECT dados FROM {c} WHERE uid=?{vivos} ORDER BY id", (uid,))]
         pacote["contas"].append(sec)
     # dados de antes das contas que ainda não têm dono (ninguém criou a primeira conta)
     if not pacote["contas"]:
         sec = {"formato": "treinos-v1", "nome": None}
         for c in COLECOES:
-            sec[c] = [json.loads(r[0]) for r in con.execute(f"SELECT dados FROM {c} WHERE uid=1 ORDER BY id")]
+            sec[c] = [json.loads(r[0]) for r in con.execute(f"SELECT dados FROM {c} WHERE uid=1{vivos} ORDER BY id")]
         pacote["contas"].append(sec)
     con.close()
     return pacote
