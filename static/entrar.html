@@ -13,10 +13,6 @@
   <form id="f" novalidate>
     <img src="/icone.svg" alt="" width="72" height="72" style="margin:0 auto">
     <h1 class="nome-app"><b>BIG</b>orna</h1>
-    <div class="tabs entrar-tabs" id="tabs" role="tablist">
-      <button type="button" class="on" data-modo="entrar" role="tab">Entrar</button>
-      <button type="button" data-modo="criar" role="tab">Criar conta</button>
-    </div>
     <p id="intro" class="meta" hidden></p>
     <div class="campos">
       <label class="rotulo" for="n">Nome de utilizador</label>
@@ -32,6 +28,7 @@
     </div>
     <button class="btn pri larga" type="submit" id="ok">Entrar</button>
     <p id="e" class="meta erro-entrar" role="alert"></p>
+    <p class="meta troca" id="troca"><span id="troca-t">Ainda não tens conta?</span> <button type="button" class="ligacao" id="troca-b">Criar conta</button></p>
   </form>
 </div>
 <script>
@@ -61,7 +58,9 @@ let modo = 'entrar', estado = { abertos: true, primeira: false };
 function mudar(m) {
   modo = m;
   const criar = m === 'criar';
-  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.modo === m));
+  $('troca-t').textContent = criar ? 'Já tens conta?' : 'Ainda não tens conta?';
+  $('troca-b').textContent = criar ? 'Entrar' : 'Criar conta';
+  $('troca').hidden = estado.primeira || (!criar && !estado.abertos);
   $('bloco2').hidden = $('dn').hidden = $('ds').hidden = !criar;
   $('s').autocomplete = criar ? 'new-password' : 'current-password';
   $('ok').textContent = criar ? 'Criar conta' : 'Entrar';
@@ -71,12 +70,11 @@ function mudar(m) {
     : criar && !estado.abertos ? 'A criação de contas novas está fechada. Pede a quem gere a BIGorna para a abrir.' : '';
   $('intro').textContent = intro; $('intro').hidden = !intro;
 }
-document.querySelectorAll('#tabs button').forEach(b => b.addEventListener('click', () => mudar(b.dataset.modo)));
+$('troca-b').addEventListener('click', () => mudar(modo === 'criar' ? 'entrar' : 'criar'));
 fetch('/api/conta').then(r => { if (r.ok) location.replace('/'); }).catch(() => {});
 fetch('/api/registo').then(r => r.json()).then(e => {
   estado = e;
-  if (e.primeira) { $('tabs').hidden = true; mudar('criar'); }
-  else if (!e.abertos) document.querySelector('[data-modo="criar"]').hidden = true;
+  mudar(e.primeira ? 'criar' : modo);
 }).catch(() => {});
 $('f').addEventListener('submit', async ev => {
   ev.preventDefault();
