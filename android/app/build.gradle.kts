@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -9,7 +11,7 @@ plugins {
 val ficheiroAssinatura: File? = (findProperty("bigorna.assinatura") as String? ?: System.getenv("BIGORNA_ASSINATURA"))
     ?.let { file(it) }?.takeIf { it.isFile }
 val assinatura = ficheiroAssinatura?.let { f ->
-    java.util.Properties().apply { f.inputStream().use { load(it) } } to f.parentFile
+    Properties().apply { f.inputStream().use { load(it) } } to f.parentFile
 }
 
 android {

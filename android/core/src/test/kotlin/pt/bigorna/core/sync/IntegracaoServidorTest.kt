@@ -51,7 +51,8 @@ import kotlin.test.assertTrue
 @TestMethodOrder(MethodOrderer.OrderAnnotation::class)
 class IntegracaoServidorTest {
 
-    private val servidorPy = File(System.getProperty("bigorna.servidor") ?: "/home/claude/app_gin-sio/server.py")
+    // O Gradle corre os testes a partir de android/core; o server.py está na raiz do repositório.
+    private val servidorPy = File(System.getProperty("bigorna.servidor") ?: "../../server.py").canonicalFile
     private var processo: Process? = null
     private var porta = 0
     private lateinit var dados: File
