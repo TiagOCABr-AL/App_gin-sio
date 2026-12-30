@@ -4,6 +4,14 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// Chave de assinatura da versão para instalar (fora do repositório, que é público).
+// Caminho do keystore.properties: -Pbigorna.assinatura=/caminho/keystore.properties ou variável BIGORNA_ASSINATURA.
+val ficheiroAssinatura: File? = (findProperty("bigorna.assinatura") as String? ?: System.getenv("BIGORNA_ASSINATURA"))
+    ?.let { file(it) }?.takeIf { it.isFile }
+val assinatura = ficheiroAssinatura?.let { f ->
+    java.util.Properties().apply { f.inputStream().use { load(it) } } to f.parentFile
+}
+
 android {
     namespace = "pt.bigorna.app"
     compileSdk = 37
@@ -12,8 +20,20 @@ android {
         applicationId = "pt.bigorna.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0"
+    }
+
+    signingConfigs {
+        if (assinatura != null) {
+            create("bigorna") {
+                val (p, pasta) = assinatura
+                storeFile = File(pasta, p.getProperty("storeFile"))
+                storePassword = p.getProperty("storePassword")
+                keyAlias = p.getProperty("keyAlias")
+                keyPassword = p.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
@@ -21,9 +41,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Assinar com a chave de depuração permite instalar o APK de release sem criar uma chave.
-            // Para publicar na Play Store, criar uma chave própria (Build > Generate Signed Bundle / APK).
-            signingConfig = signingConfigs.getByName("debug")
+            // Com a chave da BIGorna quando indicada; senão a de depuração (só para testes no Android Studio).
+            signingConfig = signingConfigs.findByName("bigorna") ?: signingConfigs.getByName("debug")
         }
     }
 
