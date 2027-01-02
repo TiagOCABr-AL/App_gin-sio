@@ -310,6 +310,7 @@ abstract class IntegracaoServidorTest(private val servidor: String) {
     fun treinosPartilhadosEntreContas() = runBlocking<Unit> {
         // B passa a ser outra pessoa, com um exercício criado por ela.
         b.contas.registar("rui", "palavra-segura").getOrThrow()
+        b.espera(5_000) { it.carregado }
         b.repo.gravarExercicio(Exercicio("c-caixa", "Saltos à caixa", "Pernas", tipo = TipoEx.REPS))
         b.repo.gravarTreino(
             Treino(
