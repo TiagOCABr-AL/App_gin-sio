@@ -34,13 +34,6 @@ class LeitorSseTest {
         ).mapNotNull { l.linha(it) }
         assertEquals(listOf("{\"seq\": 1}", "a\nb", ""), saida)
     }
-
-    @Test
-    fun seqDoEvento() {
-        assertEquals(12L, Documentos.lerSeqEvento("{\"seq\": 12}"))
-        assertNull(Documentos.lerSeqEvento("lixo"))
-        assertNull(Documentos.lerSeqEvento("{\"x\":1}"))
-    }
 }
 
 class ServidoresTest {
@@ -52,10 +45,21 @@ class ServidoresTest {
         assertEquals("http://localhost:8080", Servidores.normalizar("localhost:8080"))
         assertEquals("https://x.ts.net/base", Servidores.normalizar("HTTPS://x.ts.net/base//"))
         assertEquals("http://100.101.102.103", Servidores.normalizar("http://100.101.102.103"))
+        assertEquals("http://100.86.103.70", Servidores.normalizar(" 100.86.103.70 "))
+        assertEquals("http://bxtjservidor", Servidores.normalizar("bxtjservidor/"))
         assertEquals("", Servidores.normalizar("   "))
         assertTrue(Servidores.valido("https://x.ts.net"))
         assertTrue(!Servidores.valido("https://"))
         assertTrue(!Servidores.valido("ftp://x"))
+    }
+
+    @Test
+    fun corrigirIpComHttps() {
+        assertEquals("http://100.86.103.70", Servidores.corrigirIpComHttps("https://100.86.103.70"))
+        assertEquals("http://192.168.1.122:8080", Servidores.corrigirIpComHttps("https://192.168.1.122:8080"))
+        assertEquals("http://192.168.1.122", Servidores.corrigirIpComHttps("http://192.168.1.122"))
+        assertEquals("https://x.ts.net", Servidores.corrigirIpComHttps("https://x.ts.net"))
+        assertEquals("", Servidores.corrigirIpComHttps(""))
     }
 
     @Test
@@ -111,6 +115,11 @@ class HttpTransporteTest {
                 ),
             )
             responder(x, 200, "{\"ok\":true,\"recebi\":${corpo.ifEmpty { "null" }}}")
+        }
+        // Como uma ligação reaproveitada que o outro lado já tinha fechado: o 1.º pedido morre sem resposta.
+        val cortados = java.util.concurrent.atomic.AtomicInteger()
+        for (caminho in listOf("/api/sync", "/api/entrar")) srv.createContext(caminho) { x ->
+            if (cortados.getAndIncrement() % 2 == 0) x.close() else responder(x, 200, "{\"ok\":true}")
         }
         srv.createContext("/erro400") { x -> responder(x, 400, "{\"erro\":\"Pedido inválido: \\\"desde\\\"\"}") }
         srv.createContext("/erro401") { x -> responder(x, 401, "{\"erro\":\"Sessão expirada\"}") }
@@ -186,6 +195,13 @@ class HttpTransporteTest {
         val livre = ServerSocket(0).use { it.localPort }
         val e = assertFailsWith<SemLigacao> { HttpTransporte({ "http://127.0.0.1:$livre" }).pedir("GET", "/x") }
         assertEquals("Sem ligação ao servidor", e.message)
+    }
+
+    @Test
+    fun ligacaoCortadaRepeteSoOQueNaoFazMalRepetir() = runBlocking<Unit> {
+        val t = transporte()
+        assertEquals("{\"ok\":true}", t.pedirTexto("POST", "/api/sync", "{}", null))
+        assertFailsWith<SemLigacao> { t.pedir("POST", "/api/entrar", "{}") }
     }
 
     @Test

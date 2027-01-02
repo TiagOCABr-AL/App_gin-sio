@@ -110,13 +110,15 @@ class CatalogoTest {
     }
 
     @Test
-    fun `visiveis ordenados com Collator pt sem apagados`() {
+    fun `visiveis por ordem alfabetica portuguesa sem apagados`() {
         val c = Catalogo(listOf(proprio, apagado))
         assertEquals(127, c.visiveis.size)
         assertFalse(c.visiveis.any { it.id == "c-2" })
         val nomes = c.visiveis.map { it.nome }
-        val col = Catalogo.collator()
-        assertTrue(nomes.zipWithNext().all { (a, b) -> col.compare(a, b) <= 0 })
+        assertEquals(nomes.sortedWith(Catalogo.comparadorTexto()), nomes)
+        // a mesma ordem que `localeCompare(…, 'pt')` dá no browser
+        val casos = listOf("10 kg", "2 kg", "a b", "ab", "Abdominal", "Abdominal (crunch)", "Ágil", "alfa", "Alfa", "álfa", "ca", "çe", "cz", "Zeta")
+        assertEquals(casos, casos.shuffled().sortedWith(Catalogo.comparadorTexto()))
         // acentos não vão para o fim: "Elevação…" antes de "Extensão…"
         assertTrue(nomes.indexOfFirst { it.startsWith("Elevação") } < nomes.indexOfFirst { it.startsWith("Extensão") })
     }

@@ -40,8 +40,14 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+/** Servidor em Rust (o do dia a dia), arrancado pelo `server.py` como faz o systemd. */
+class IntegracaoServidorRustTest : IntegracaoServidorTest("rust")
+
+/** Servidor Python de reserva. */
+class IntegracaoServidorPythonTest : IntegracaoServidorTest("python")
+
 /**
- * Testes contra o `server.py` real (subprocesso Python numa porta livre, dados numa pasta temporária).
+ * Testes contra o servidor real (subprocesso numa porta livre, dados numa pasta temporária).
  * São ignorados (não falham) se não houver `python3` ou o servidor.
  *
  * Dois "telemóveis" (A e B), cada um com as suas contas, repositório e ficheiros, ligados ao mesmo servidor por
@@ -49,9 +55,10 @@ import kotlin.test.assertTrue
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @TestMethodOrder(MethodOrderer.OrderAnnotation::class)
-class IntegracaoServidorTest {
+abstract class IntegracaoServidorTest(private val servidor: String) {
 
-    private val servidorPy = File(System.getProperty("bigorna.servidor") ?: "/home/claude/app_gin-sio/server.py")
+    // O Gradle corre os testes a partir de android/core; o server.py está na raiz do repositório.
+    private val servidorPy = File(System.getProperty("bigorna.servidor") ?: "../../server.py").canonicalFile
     private var processo: Process? = null
     private var porta = 0
     private lateinit var dados: File
@@ -107,6 +114,7 @@ class IntegracaoServidorTest {
         pb.environment()["TREINOS_PORTA"] = porta.toString()
         pb.environment()["TREINOS_DADOS"] = dados.absolutePath
         pb.environment()["TREINOS_PING"] = "2"
+        if (servidor == "python") pb.environment()["TREINOS_SERVIDOR"] = "python"
         pb.redirectErrorStream(true)
         pb.redirectOutput(ProcessBuilder.Redirect.appendTo(log))
         processo = pb.start()
@@ -149,6 +157,7 @@ class IntegracaoServidorTest {
     @Test
     @Order(1)
     fun registarEEntrarNosDoisTelemoveis() = runBlocking<Unit> {
+        assertEquals(servidor == "rust", "\"servidor\":\"rust\"" in URL("http://127.0.0.1:$porta/api/saude").readText().replace(" ", ""))
         a = Fone("a")
         b = Fone("b")
         withTimeout(5_000) { a.contas.sessao.first { it != Sessao.ACarregar } }
@@ -288,8 +297,7 @@ class IntegracaoServidorTest {
         b.contas.sair()
         assertEquals(Sessao.SemSessao, b.contas.sessao.value)
         assertTrue(b.repo.estado.value.rotinas.isEmpty())
-        val l = ArmazemFicheiros(File(b.pasta, "dados")).ler()
-        assertTrue(l.docs.isEmpty() && l.pendentes.isEmpty())
+        assertTrue(File(b.pasta, "dados").list().isNullOrEmpty())
         assertNull(SessaoFicheiro(File(b.pasta, "sessao.json")).ler()?.token)
     }
 }

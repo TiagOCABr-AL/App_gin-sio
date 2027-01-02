@@ -40,6 +40,11 @@ import kotlin.test.assertTrue
 const val RELOGIO_BASE = 1_765_000_000_000L
 
 private val escopos = java.util.Collections.synchronizedMap(java.util.WeakHashMap<TestScope, CoroutineScope>())
+private val pastas = java.util.Collections.synchronizedMap(java.util.WeakHashMap<TestScope, File>())
+
+/** Armazenamento novo, apagado no fim do teste. */
+fun TestScope.armazemNovo() =
+    ArmazemFicheiros(Files.createTempDirectory(pastas.getOrPut(this) { Files.createTempDirectory("bigorna").toFile() }.toPath(), "tel").toFile())
 
 /**
  * Escopo "da aplicação" para os repositórios nos testes: usa o relógio virtual, mas não é `backgroundScope`
@@ -54,11 +59,12 @@ fun testeSync(bloco: suspend TestScope.() -> Unit) = runTest {
         bloco()
     } finally {
         escopos.remove(this)?.cancel()
+        pastas.remove(this)?.deleteRecursively()
     }
 }
 
 /** Um "telemóvel": repositório + sessão + armazenamento. */
-class Telemovel(val sessao: MutableStateFlow<Sessao>, val armazem: Armazem, var token: String?) {
+class Telemovel(val sessao: MutableStateFlow<Sessao>, val armazem: ArmazemFicheiros, var token: String?) {
     lateinit var repo: RepositorioSync
     val expirou = ArrayList<String>()
     val erros = ArrayList<String>()
@@ -69,7 +75,7 @@ class Telemovel(val sessao: MutableStateFlow<Sessao>, val armazem: Armazem, var 
 fun TestScope.telemovel(
     srv: ServidorFalso,
     u: ServidorFalso.Utilizador,
-    armazem: Armazem = ArmazemMemoria(),
+    armazem: ArmazemFicheiros = armazemNovo(),
     config: ConfigSync = ConfigSync(),
     token: String? = srv.novaSessao(u),
     comLigador: Boolean = false,
@@ -78,7 +84,7 @@ fun TestScope.telemovel(
     val t = Telemovel(MutableStateFlow(Sessao.Ativa(Conta(u.uid.toString(), u.nome, u.admin, 0))), armazem, token)
     val ligador = if (comLigador) LigadorRede({ t.ligarRede++ }, 60_000) { testScheduler.currentTime } else null
     t.repo = RepositorioSync(
-        transporte = srv.transporte,
+        transporte = srv.transporte(),
         armazem = armazem,
         sessao = t.sessao,
         token = { t.token },
@@ -332,16 +338,17 @@ class RepositorioSyncTest {
         advanceUntilIdle()
         val n0 = srv.pedidosSync.size
         val t = Treino(id = "w1", inicio = 1)
+        a.repo.gravarAtivo(t)
+        runCurrent()
+        assertEquals(n0 + 1, srv.pedidosSync.size, "o primeiro toque segue já")
         repeat(10) { i ->
             a.repo.gravarAtivo(t.copy(nome = "n$i"))
             assertEquals("n$i", a.repo.estado.value.ativo?.nome, "aplicado já")
-            advanceTimeBy(100)
+            advanceTimeBy(25)
         }
-        assertEquals(n0, srv.pedidosSync.size, "nada enviado enquanto se toca")
-        advanceTimeBy(500)
-        runCurrent()
+        assertEquals(n0 + 3, srv.pedidosSync.size, "os seguintes juntam-se, um envio a cada 100 ms")
         advanceUntilIdle()
-        assertEquals(n0 + 1, srv.pedidosSync.size)
+        assertEquals(n0 + 4, srv.pedidosSync.size)
         assertEquals("n9", ((srv.doc(u, Documentos.ATIVO)!!.dados!!["nome"]) as JsonPrimitive).content)
 
         a.repo.gravarAtivo(t.copy(nome = "ultimo"))
@@ -392,7 +399,7 @@ class RepositorioSyncTest {
         val esperado = mapOf("e2" to "de A", "e3" to "de B")
         assertEquals(esperado, a.repo.estado.value.notasEx)
         assertEquals(esperado, b.repo.estado.value.notasEx)
-        assertEquals(esperado, Documentos.lerNotas(srv.doc(u, Documentos.NOTAS)!!.dados!!["notas"]))
+        assertEquals(esperado, (srv.doc(u, Documentos.NOTAS)!!.dados!!["notas"] as JsonObject).mapValues { (it.value as JsonPrimitive).content })
         assertEquals(0, a.repo.porEnviar + b.repo.porEnviar)
     }
 
@@ -511,14 +518,6 @@ class RepositorioSyncTest {
         assertEquals("escuro", e.def.tema)
         assertNull(e.ativo)
         assertEquals(srv.utilizador(1).seq, a.repo.cursorAtual)
-        // Respostas inválidas inteiras: erro, sem rebentar.
-        val lixo = Documentos.lerRespostaSync(
-            kotlinx.serialization.json.Json.parseToJsonElement(
-                """{"seq":3,"mudancas":[1,"x",{"colecao":"treinos"},{"colecao":"nada","id":"a","ts":1},{"colecao":"treinos","id":"../x","ts":1},{"colecao":"treinos","id":"b","ts":"7","apagado":1}]}""",
-            ),
-        )
-        assertEquals(1, lixo.mudancas.size)
-        assertTrue(lixo.mudancas[0].apagado)
     }
 
     @Test
@@ -568,7 +567,7 @@ class RepositorioSyncTest {
         val sessao = MutableStateFlow<Sessao>(Sessao.Ativa(Conta("1", "ana", false, 0)))
         var ligar = 0
         val repo = RepositorioSync(
-            falso, ArmazemMemoria(), sessao, { "t" }, {}, escopoApp(),
+            falso, armazemNovo(), sessao, { "t" }, {}, escopoApp(),
             LigadorRede({ ligar++ }, 60_000) { testScheduler.currentTime }, disp, disp,
             { RELOGIO_BASE + testScheduler.currentTime },
         )
@@ -644,8 +643,10 @@ class RepositorioSyncTest {
     fun escritasDuranteOCarregamentoNaoSePerdem() = testeSync {
         val srv = ServidorFalso()
         val u = srv.criarConta("ana")
-        val arm = ArmazemMemoria()
-        arm.acrescentar(listOf(DocGuardado("rotinas", "r0", 1, false, buildJsonObject { put("nome", "antiga") })), 1)
+        srv.escrever(u, Chave("rotinas", "r0"), buildJsonObject { put("nome", "antiga") }, 1)
+        val arm = armazemNovo()
+        telemovel(srv, u, arm).also { advanceUntilIdle() }.sessao.value = Sessao.SemSessao
+        advanceUntilIdle()
         val a = telemovel(srv, u, arm)
         a.repo.gravarRotina(rotina("r1")) // antes de os dados locais estarem carregados
         advanceUntilIdle()
@@ -722,7 +723,7 @@ class RepositorioSyncTest {
             advanceUntilIdle()
             a.repo.apagarDadosLocais()
             advanceUntilIdle()
-            assertTrue(ArmazemFicheiros(dir).ler().docs.isEmpty())
+            assertTrue(dir.list()!!.isEmpty())
             assertTrue(a.repo.estado.value.rotinas.isEmpty())
         } finally {
             dir.deleteRecursively()
@@ -758,6 +759,145 @@ class RepositorioSyncTest {
         advanceUntilIdle()
         assertEquals(1, a.repo.cursorAtual)
         assertTrue(a.repo.estado.value.rotinas.any { it.id == "z1" })
+    }
+
+    // ---------- servidor em Rust: eventos com os documentos ----------
+
+    @Test
+    fun alteracaoChegaAoOutroTelemovelNumaSoViagem() = testeSync {
+        val srv = ServidorFalso(moderno = true)
+        val u = srv.criarConta("ana")
+        val a = telemovel(srv, u)
+        val b = telemovel(srv, u)
+        advanceUntilIdle()
+        a.repo.emPrimeiroPlano(true)
+        b.repo.emPrimeiroPlano(true)
+        advanceTimeBy(10); runCurrent()
+        srv.latenciaMs = 20
+        val n = srv.pedidosSync.size
+        val t = Treino(id = "w1", nome = "Pernas", inicio = 1)
+        a.repo.gravarAtivo(t)
+        advanceTimeBy(41); runCurrent()
+        assertEquals("Pernas", b.repo.estado.value.ativo?.nome, "20 ms até ao servidor + 20 ms até ao outro telemóvel")
+        a.repo.terminarAtivo(t.copy(fim = 2), rotina("r1"))
+        advanceTimeBy(41); runCurrent()
+        assertNull(b.repo.estado.value.ativo)
+        assertEquals(listOf("w1"), b.repo.estado.value.treinos.map { it.id })
+        advanceTimeBy(1_000); runCurrent()
+        assertEquals(n + 2, srv.pedidosSync.size, "só os dois envios de A; nem A nem B pediram mais nada")
+        assertEquals(0, a.repo.porEnviar)
+        assertEquals(srv.utilizador(1).seq, a.repo.cursorAtual)
+        assertEquals(srv.utilizador(1).seq, b.repo.cursorAtual)
+        a.repo.emPrimeiroPlano(false); b.repo.emPrimeiroPlano(false)
+    }
+
+    @Test
+    fun respostaPerdidaNaoPerdeNemDuplicaNada() = testeSync {
+        val srv = ServidorFalso(moderno = true)
+        val u = srv.criarConta("ana")
+        val a = telemovel(srv, u)
+        val b = telemovel(srv, u)
+        advanceUntilIdle()
+        a.repo.emPrimeiroPlano(true)
+        b.repo.emPrimeiroPlano(true)
+        advanceTimeBy(10); runCurrent()
+        srv.latenciaMs = 20
+        srv.perderRespostas = 1
+        a.repo.gravarRotina(rotina("r1", "Peito"))
+        advanceTimeBy(5_000); runCurrent()
+        assertEquals(0, a.repo.porEnviar)
+        assertEquals("Peito", a.repo.estado.value.rotinas.single().nome)
+        assertEquals("Peito", b.repo.estado.value.rotinas.single().nome)
+        assertEquals(srv.utilizador(1).seq, a.repo.cursorAtual)
+        assertEquals(srv.utilizador(1).seq, b.repo.cursorAtual)
+        assertTrue(a.erros.isEmpty() && b.erros.isEmpty())
+        a.repo.emPrimeiroPlano(false); b.repo.emPrimeiroPlano(false)
+    }
+
+    @Test
+    fun eventoComFalhaPeloMeioPedeOQueFalta() = testeSync {
+        val srv = ServidorFalso(moderno = true)
+        val u = srv.criarConta("ana")
+        val a = telemovel(srv, u)
+        advanceUntilIdle()
+        a.repo.emPrimeiroPlano(true)
+        advanceTimeBy(10); runCurrent()
+        srv.eventosSemDados = true
+        srv.perderRespostas = 1
+        srv.escrever(u, Chave("rotinas", "r1"), buildJsonObject { put("nome", "1") }, 1)
+        runCurrent()
+        assertEquals(0, a.repo.cursorAtual, "o pedido desta alteração perdeu-se")
+        srv.eventosSemDados = false
+        srv.escrever(u, Chave("rotinas", "r2"), buildJsonObject { put("nome", "2") }, 1)
+        runCurrent()
+        assertEquals(listOf("r1", "r2"), a.repo.estado.value.rotinas.map { it.id })
+        assertEquals(2, a.repo.cursorAtual)
+        a.repo.emPrimeiroPlano(false)
+    }
+
+    /** Três telemóveis a escrever ao acaso, com quedas de rede, respostas perdidas e reinícios: acabam todos iguais, com a última alteração de cada documento. */
+    @Test
+    fun aoAcasoAcabaTudoIgual() {
+        for (moderno in listOf(true, false)) for (semente in 1..12) testeSync {
+            val rnd = Random(semente)
+            val srv = ServidorFalso(moderno = moderno)
+            srv.latenciaMs = rnd.nextLong(0, 30)
+            val u = srv.criarConta("ana")
+            val t = Array(3) { telemovel(srv, u).also { x -> x.repo.emPrimeiroPlano(true) } }
+            fun id() = "x${rnd.nextInt(6)}"
+            val ultimas = HashMap<String, Any?>() // documento → nome da rotina ou fim do treino
+            repeat(250) { n ->
+                val k = rnd.nextInt(t.size)
+                val r = t[k].repo
+                when (rnd.nextInt(15)) {
+                    0, 1, 2 -> r.gravarAtivo(Treino(id = id(), nome = "a$n", inicio = n.toLong()))
+                    3 -> r.estado.value.ativo?.let { a -> 
+                        val rot = rotina(id(), "r$n")
+                        r.terminarAtivo(a.copy(fim = n.toLong()), rot)
+                        ultimas["treinos/${a.id}"] = n.toLong()
+                        ultimas["rotinas/${rot.id}"] = rot.nome
+                    }
+                    4 -> rotina(id(), "r$n", rnd.nextInt(3)).let { r.gravarRotina(it); ultimas["rotinas/${it.id}"] = it.nome }
+                    5 -> r.estado.value.rotinas.randomOrNull(rnd)?.let { r.apagarRotina(it.id); ultimas["rotinas/${it.id}"] = null }
+                    6 -> treino(id(), n.toLong()).let { r.gravarTreino(it); ultimas["treinos/${it.id}"] = it.fim }
+                    7 -> r.estado.value.treinos.randomOrNull(rnd)?.let { r.apagarTreino(it.id); ultimas["treinos/${it.id}"] = null }
+                    8 -> r.gravarNotaEx("e${rnd.nextInt(4)}", if (rnd.nextInt(3) == 0) null else "n$n")
+                    9 -> r.gravarDefinicoes(Definicoes(descanso = n))
+                    10 -> srv.offline = rnd.nextInt(3) == 0
+                    11 -> srv.perderRespostas = rnd.nextInt(2)
+                    12 -> if (rnd.nextInt(3) == 0) srv.cairEventos()
+                    14 -> srv.eventosSemDados = rnd.nextBoolean()
+                    13 -> if (rnd.nextInt(3) == 0) { // fechar e voltar a abrir a app
+                        r.descarregar()
+                        t[k].sessao.value = Sessao.SemSessao
+                        advanceTimeBy(1); runCurrent()
+                        t[k] = telemovel(srv, u, t[k].armazem).also { x -> x.repo.emPrimeiroPlano(true) }
+                    }
+                }
+                advanceTimeBy(rnd.nextLong(1, 120)); runCurrent()
+            }
+            srv.offline = false
+            srv.perderRespostas = 0
+            advanceTimeBy(70_000); runCurrent()
+            val onde = "moderno=$moderno semente=$semente"
+            for (x in t) {
+                assertEquals(0, x.repo.porEnviar, onde)
+                assertEquals(u.seq, x.repo.cursorAtual, onde)
+                assertEquals(t[0].repo.estado.value, x.repo.estado.value, onde)
+            }
+            val e = t[0].repo.estado.value
+            val vistas = e.rotinas.associate { "rotinas/${it.id}" to it.nome as Any } + e.treinos.associate { "treinos/${it.id}" to it.fim as Any }
+            assertEquals(ultimas.filterValues { it != null }, vistas, onde)
+            // O mesmo depois de reabrir só com o que está no telemóvel.
+            for (x in t) { x.repo.emPrimeiroPlano(false); x.repo.descarregar() }
+            runCurrent()
+            t[0].sessao.value = Sessao.SemSessao
+            runCurrent()
+            srv.offline = true
+            val reaberto = telemovel(srv, u, t[0].armazem)
+            runCurrent()
+            assertEquals(e, reaberto.repo.estado.value, onde)
+        }
     }
 }
 

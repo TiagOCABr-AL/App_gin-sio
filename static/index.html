@@ -13,6 +13,7 @@
 <link rel="icon" href="/icone.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icone-180.png">
 <link rel="stylesheet" href="/estilo.css">
+<script>/* pede os dados já, enquanto o resto da página carrega */ window.cedo = {}; for (const c of ['dados', 'conta']) (cedo[c] = fetch('/api/' + c)).catch(() => {});</script>
 </head>
 <body>
 <div class="app">

@@ -28,6 +28,7 @@ sincronização precisa. A app web continua a funcionar.
 ## Estrutura
 - `core/` — lógica pura (regras do treino, estatísticas, importação Hevy, CSV, cópias, sincronização), com testes:
   `./gradlew :core:test`.
+  As regras e a sincronização estão em Rust (`../rust`); as bibliotecas para o telemóvel já vêm compiladas.
 - `app/` — Android: ecrãs, tema, temporizador de descanso, notificações, Tailscale.
 - `docs/` — especificações extraídas da app web e o protocolo de sincronização.
 - Detalhes em [ARQUITETURA.md](ARQUITETURA.md).

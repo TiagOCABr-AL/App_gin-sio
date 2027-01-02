@@ -7,6 +7,8 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import pt.bigorna.core.dados.Sessao
 import pt.bigorna.core.modelo.Perfil
 import pt.bigorna.core.modelo.Rotina
+import java.io.File
+import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -30,7 +32,7 @@ class ContasServidorTest {
             armazemSessao = s,
             escopo = escopoApp(),
             servidorPorDefeito = "casa.ts.net",
-            criarTransporte = { srv.transporte },
+            criarTransporte = { srv.transporte() },
             ligador = ligar?.let { LigadorRede(it, 60_000) { testScheduler.currentTime } },
             io = disp,
         )
@@ -60,6 +62,19 @@ class ContasServidorTest {
         assertNotNull(s.dados?.token)
         assertEquals("1", s.dados?.dono)
         assertEquals(0, d.apagados)
+    }
+
+    @Test
+    fun enderecoGuardadoPelaVersao10PassaAHttp() = testeSync {
+        // A 1.0 guardava "https://" nos IPs; sem sessão iniciada corrige-se ao abrir.
+        val (semSessao, _) = contas(ServidorFalso(), SessaoMemoria(DadosSessao("https://100.86.103.70")))
+        val (comSessao, _) = contas(
+            ServidorFalso().also { it.offline = true },
+            SessaoMemoria(DadosSessao("https://100.86.103.70", "tok9", ContaGuardada("3", "rui"), "3")),
+        )
+        advanceUntilIdle()
+        assertEquals("http://100.86.103.70", semSessao.servidor.value)
+        assertEquals("https://100.86.103.70", comSessao.servidor.value)
     }
 
     @Test
@@ -157,7 +172,7 @@ class ContasServidorTest {
         assertEquals(1, ligou, "liga o Tailscale no máx. 1×/min")
         srv.offline = false
         // Um transporte que devolve {"ok":true} sem token (servidor antigo):
-        val antigo = object : Transporte by srv.transporte {
+        val antigo = object : Transporte by srv.transporte() {
             override suspend fun pedir(metodo: String, caminho: String, corpo: String?, token: String?) =
                 kotlinx.serialization.json.buildJsonObject { put("ok", kotlinx.serialization.json.JsonPrimitive(true)) }
         }
@@ -201,9 +216,9 @@ class ContasServidorTest {
         srv.criarConta("ana")
         val s = SessaoMemoria()
         val disp = StandardTestDispatcher(testScheduler)
-        val c = ContasServidor(s, escopoApp(), "x", { srv.transporte }, io = disp)
-        val arm = ArmazemMemoria()
-        val repo = RepositorioSync(c.transporte, arm, c.sessao, { c.token }, { c.expirar(it) }, escopoApp(), null, disp, disp)
+        val c = ContasServidor(s, escopoApp(), "x", { srv.transporte() }, io = disp)
+        val pasta = Files.createTempDirectory("bigorna").toFile()
+        val repo = RepositorioSync(c.transporte, ArmazemFicheiros(pasta), c.sessao, { c.token }, { c.expirar(it) }, escopoApp(), null, disp, disp)
         c.dadosLocais = repo
         advanceUntilIdle()
         c.entrar("ana", "palavra-passe")
@@ -216,7 +231,7 @@ class ContasServidorTest {
         advanceUntilIdle()
         assertEquals(Sessao.SemSessao, c.sessao.value)
         assertEquals("Sessão expirada", c.aviso.value)
-        assertEquals(1, arm.ler().pendentes.size, "a fila fica guardada")
+        assertTrue("\"id\":\"r2\"" in File(pasta, "pendentes.json").readText(), "a fila fica guardada")
         c.entrar("ana", "palavra-passe")
         advanceUntilIdle()
         assertEquals(0, repo.porEnviar)
@@ -224,7 +239,7 @@ class ContasServidorTest {
         c.gravarPerfil(Perfil(nome = "Ana"))
         c.sair()
         advanceUntilIdle()
-        assertTrue(arm.ler().docs.isEmpty())
+        assertTrue(pasta.delete(), "sem ficheiros lá dentro")
         assertTrue(repo.estado.value.rotinas.isEmpty())
     }
 }

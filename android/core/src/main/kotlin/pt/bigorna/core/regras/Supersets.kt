@@ -2,6 +2,9 @@ package pt.bigorna.core.regras
 
 import pt.bigorna.core.modelo.ExRotina
 import pt.bigorna.core.modelo.ExTreino
+import pt.bigorna.core.nativo.Escritor
+import pt.bigorna.core.nativo.Nativo
+import pt.bigorna.core.nativo.Op
 import pt.bigorna.core.util.Ids
 
 /**
@@ -17,67 +20,52 @@ object Supersets {
     private val TREINO = Lente<ExTreino>({ it.ss }, { e, s -> if (e.ss == s) e else e.copy(ss = s) })
     private val ROTINA = Lente<ExRotina>({ it.ss }, { e, s -> if (e.ss == s) e else e.copy(ss = s) })
 
-    /** `ss` efetivo: `""` conta como sem superset (como `e.ss || null`). */
-    private fun <T> Lente<T>.de(e: T): String? = ler(e)?.takeIf { it.isNotEmpty() }
-
     // ---------- genéricas ----------
 
-    private fun <T> normalizar(l: Lente<T>, lista: List<T>, novoId: () -> String): List<T> {
-        val orig = lista.map { l.de(it) }
-        val out = ArrayList<T>(lista.size)
-        var i = 0
-        while (i < lista.size) {
-            val o = orig[i]
-            if (o == null) { out.add(l.escrever(lista[i], null)); i++; continue }
-            var j = i
-            while (j + 1 < lista.size && orig[j + 1] == o) j++
-            val id = if (j > i) novoId() else null
-            for (k in i..j) out.add(l.escrever(lista[k], id))
-            i = j + 1
+    /** Corre [op] sobre os `ss` da lista; só mudam de objeto os elementos cujo `ss` muda. */
+    private inline fun <T> mudar(op: Op, l: Lente<T>, lista: List<T>, novoId: () -> String, args: Escritor.() -> Unit = {}): List<T> {
+        val ss = Nativo.op(op, { lista(lista) { textoOu(l.ler(it)) }; args() }) { comIds(novoId) { lista { textoOu() } } }
+        return lista.mapIndexed { k, e -> l.escrever(e, ss[k]) }
+    }
+
+    private fun <T> letras(l: Lente<T>, lista: List<T>): Map<String, Char> =
+        Nativo.op(Op.SS_LETRAS, { lista(lista) { textoOu(l.ler(it)) } }) { lista { texto() to int().toChar() } }.toMap()
+
+    private fun <T> ligado(l: Lente<T>, lista: List<T>, i: Int): Boolean =
+        i in lista.indices && Nativo.op(Op.SS_LIGADO, { lista(lista) { textoOu(l.ler(it)) }; int(i) }) { sim() }
+
+    private fun <T> alternar(l: Lente<T>, lista: List<T>, i: Int, novoId: () -> String): List<T> =
+        if (i < 0 || i + 1 >= lista.size) lista else mudar(Op.SS_ALTERNAR, l, lista, novoId) { int(i) }
+
+    private fun <T> tirar(l: Lente<T>, lista: List<T>, i: Int, novoId: () -> String): List<T> =
+        if (i !in lista.indices) lista else mudar(Op.SS_TIRAR, l, lista, novoId) { int(i) }
+
+    private fun <T> normalizar(l: Lente<T>, lista: List<T>, novoId: () -> String): List<T> = mudar(Op.SS_NORMALIZAR, l, lista, novoId)
+
+    /** Muda o elemento [i] de posição ([d] = -1 ou +1) e normaliza; null se não há para onde. */
+    private fun <T> mover(l: Lente<T>, lista: List<T>, i: Int, d: Int, novoId: () -> String): List<T>? {
+        if (i !in lista.indices || i + d !in lista.indices || d == 0) return null
+        return Nativo.op(Op.SS_MOVER, { lista(lista) { textoOu(l.ler(it)) }; int(i); int(d) }) {
+            comIds(novoId) { lista { l.escrever(lista[int()], textoOu()) } }
         }
-        return out
     }
 
-    private fun <T> letras(l: Lente<T>, lista: List<T>): Map<String, Char> {
-        val m = LinkedHashMap<String, Char>()
-        for (e in lista) {
-            val s = l.de(e) ?: continue
-            if (s !in m) m[s] = 'A' + m.size % 26
+    private fun <T> remover(l: Lente<T>, lista: List<T>, i: Int, novoId: () -> String): List<T> =
+        Nativo.op(Op.SS_REMOVER, { lista(lista) { textoOu(l.ler(it)) }; int(i) }) {
+            comIds(novoId) { lista { l.escrever(lista[int()], textoOu()) } }
         }
-        return m
-    }
 
-    private fun <T> ligado(l: Lente<T>, lista: List<T>, i: Int): Boolean {
-        val s = lista.getOrNull(i)?.let { l.de(it) } ?: return false
-        return lista.getOrNull(i + 1)?.let { l.ler(it) } == s
-    }
+    @JvmName("moverTreino")
+    internal fun mover(lista: List<ExTreino>, i: Int, d: Int, novoId: () -> String): List<ExTreino>? = mover(TREINO, lista, i, d, novoId)
 
-    private fun <T> alternar(l: Lente<T>, lista: List<T>, i: Int, novoId: () -> String): List<T> {
-        if (i < 0 || i + 1 >= lista.size) return lista
-        val m = lista.toMutableList()
-        if (ligado(l, lista, i)) {
-            // separar: o seguinte e os que continuam o mesmo superset passam a outro id
-            val velho = l.ler(m[i])
-            val novo = novoId()
-            var k = i + 1
-            while (k < m.size && l.ler(m[k]) == velho) { m[k] = l.escrever(m[k], novo); k++ }
-        } else {
-            // ligar: o seguinte (e o resto do superset dele, se tiver) junta-se a este
-            val id = l.de(m[i]) ?: novoId()
-            val velho = l.ler(m[i + 1])
-            var k = i + 1
-            while (k < m.size && (k == i + 1 || (!velho.isNullOrEmpty() && l.ler(m[k]) == velho))) { m[k] = l.escrever(m[k], id); k++ }
-            m[i] = l.escrever(m[i], id)
-        }
-        return normalizar(l, m, novoId)
-    }
+    @JvmName("removerTreino")
+    internal fun remover(lista: List<ExTreino>, i: Int, novoId: () -> String): List<ExTreino> = remover(TREINO, lista, i, novoId)
 
-    private fun <T> tirar(l: Lente<T>, lista: List<T>, i: Int, novoId: () -> String): List<T> {
-        if (i !in lista.indices) return lista
-        val m = lista.toMutableList()
-        m[i] = l.escrever(m[i], null)
-        return normalizar(l, m, novoId)
-    }
+    @JvmName("moverRotina")
+    internal fun mover(lista: List<ExRotina>, i: Int, d: Int, novoId: () -> String): List<ExRotina>? = mover(ROTINA, lista, i, d, novoId)
+
+    @JvmName("removerRotina")
+    internal fun remover(lista: List<ExRotina>, i: Int, novoId: () -> String): List<ExRotina> = remover(ROTINA, lista, i, novoId)
 
     // ---------- treino ----------
 

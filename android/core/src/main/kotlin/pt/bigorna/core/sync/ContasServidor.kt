@@ -98,7 +98,9 @@ class ContasServidor(
         mutex.withLock {
             if (_sessao.value != Sessao.ACarregar) return@withLock // já se entrou entretanto
             if (lida != null) {
-                guardada = lida.copy(servidor = Servidores.normalizar(lida.servidor).ifEmpty { _servidor.value })
+                val endereco = Servidores.normalizar(lida.servidor).ifEmpty { _servidor.value }
+                // Só sem sessão: com sessão iniciada, o endereço guardado já funcionou.
+                guardada = lida.copy(servidor = if (lida.token == null) Servidores.corrigirIpComHttps(endereco) else endereco)
                 _servidor.value = guardada.servidor
             }
             val tok = guardada.token

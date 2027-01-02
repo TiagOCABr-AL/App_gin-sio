@@ -15,7 +15,9 @@ Cada pessoa tem a sua conta (nome de utilizador e palavra-passe) e só vê os se
 
 ## Como está feita
 
-- `server.py`: servidor em Python, só com a biblioteca padrão. Não precisa de instalar nada. Palavras-passe guardadas com scrypt (nunca em texto), sessões aleatórias guardadas só como hash, limite de tentativas erradas e dados separados por conta.
+- `bin/bigorna-servidor`: o servidor, em Rust (código em `rust/servidor`), já compilado: não é preciso instalar nada no portátil. Palavras-passe guardadas com scrypt (nunca em texto), sessões aleatórias guardadas só como hash, limite de tentativas erradas e dados separados por conta.
+- `server.py`: é o que o serviço arranca. Confirma que o servidor em Rust funciona e passa-lhe o lugar; se falhar, atende ele próprio, com os mesmos dados (servidor de reserva em Python, só com a biblioteca padrão). Para usar sempre o de reserva: `TREINOS_SERVIDOR=python` em `/etc/treinos.env`.
+- `rust/nucleo` e `rust/android`: as regras do treino, as estatísticas e a sincronização da app Android.
 - `static/`: a interface (HTML, CSS e JavaScript simples, sem frameworks).
 - `static/biblioteca.js`: a lista de exercícios incluída. Os exercícios que criares na aplicação ficam na base de dados.
 - Base de dados SQLite em `/var/lib/treinos/treinos.db`, com cópia diária em `/var/lib/treinos/copias` e no disco externo (`configurar-disco.sh`).
@@ -29,13 +31,13 @@ A app Android guarda tudo no telemóvel, funciona sem rede e sincroniza com este
 
 - `POST /api/entrar` / `POST /api/registar` com `"cliente": "android"` no corpo devolvem também `"token"`; a app envia-o em `Authorization: Bearer <token>`.
 - `POST /api/sync` — envia as alterações feitas no telemóvel e recebe as que houve desde a última vez (cada documento tem `ts`, `apagado` e `seq`; ganha a alteração mais recente).
-- `GET /api/eventos` — canal aberto (Server-Sent Events) que avisa a app logo que algo muda noutro dispositivo ou na app web; envia `: ping` a cada 25 s.
+- `GET /api/eventos` — canal aberto (Server-Sent Events) que leva à app o que muda noutro dispositivo ou na app web, no momento em que muda; envia `: ping` a cada 25 s.
 
 Na primeira vez que arranca com esta versão, o servidor acrescenta à base de dados o que a sincronização precisa (faz antes uma cópia `treinos-antes-da-sincronizacao-….db` na pasta de dados).
 
 **Depois de atualizar o código, corre `./atualizar.sh`** na pasta do projeto: vai buscar a versão nova e reinicia o serviço (`systemctl restart treinos`), que é quando a base de dados é preparada.
 
-Testes do servidor: `python3 -m unittest discover -s testes -v`.
+Testes do servidor: `TESTES_RUST=bin/bigorna-servidor python3 -m unittest discover -s testes` (sem a variável, testam o de reserva). Depois de mudar código em `rust/`, correr `rust/compilar-servidor.sh` ou `rust/compilar-android.sh` e guardar também os ficheiros compilados.
 
 ## Licenças
 

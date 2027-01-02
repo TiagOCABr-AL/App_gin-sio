@@ -1,11 +1,11 @@
 package pt.bigorna.core.estatisticas
 
-import pt.bigorna.core.modelo.Medida
-import pt.bigorna.core.util.Datas
-import pt.bigorna.core.util.Num
 import java.time.LocalDate
 import java.time.ZoneId
-import kotlin.math.abs
+import pt.bigorna.core.modelo.Medida
+import pt.bigorna.core.nativo.Nativo
+import pt.bigorna.core.nativo.Op
+import pt.bigorna.core.util.Num
 
 /** Campo de medida corporal (`CAMPOS_MED` da web): chave JSON, rótulo e unidade. */
 enum class CampoMed(val chave: String, val rotulo: String, val unidade: String) {
@@ -62,41 +62,24 @@ object Medidas {
     val CAMPOS_MED: List<CampoMed> = CampoMed.entries
 
     /** Campos que aparecem em pelo menos um registo, pela ordem de [CAMPOS_MED]. */
-    fun usados(medidas: List<Medida>): List<CampoMed> {
-        val usados = BooleanArray(CampoMed.entries.size)
-        for (m in medidas) for (c in CampoMed.entries) if (c.valor(m) != null) usados[c.ordinal] = true
-        return CampoMed.entries.filter { usados[it.ordinal] }
-    }
+    fun usados(medidas: List<Medida>): List<CampoMed> = ultimos(medidas).keys.toList()
 
     /** Último valor registado de cada campo (campos nunca registados ficam de fora). */
-    fun ultimos(medidas: List<Medida>): Map<CampoMed, Double> {
-        val out = HashMap<CampoMed, Double>()
-        for (m in medidas) for (c in CampoMed.entries) c.valor(m)?.let { out[c] = it }
-        return out
-    }
+    fun ultimos(medidas: List<Medida>): Map<CampoMed, Double> =
+        Nativo.op(Op.MEDIDAS_ULTIMOS, { medidas(medidas) }) { lista { CAMPOS_MED[int()] to real() } }.toMap()
 
     /**
      * Variação entre os dois últimos registos com o campo: `"+0,5 desde {fDataAno(penúltimo)}"`, `"−0,5 desde …"` (U+2212),
      * `"igual ao registo anterior"`; "" se houver menos de 2 registos com o campo.
      */
-    fun variacao(medidas: List<Medida>, campo: CampoMed, zona: ZoneId = ZoneId.systemDefault()): String {
-        var ult: Medida? = null
-        var pen: Medida? = null
-        for (m in medidas) if (campo.valor(m) != null) { pen = ult; ult = m }
-        if (ult == null || pen == null) return ""
-        val d = campo.valor(ult)!! - campo.valor(pen)!!
-        if (d == 0.0) return "igual ao registo anterior"
-        return "${if (d > 0) "+" else "−"}${Num.fmtN(abs(d), 1)} desde ${Datas.fDataAno(pen.data, zona)}"
-    }
+    fun variacao(medidas: List<Medida>, campo: CampoMed, zona: ZoneId = ZoneId.systemDefault()): String =
+        Nativo.op(Op.MEDIDAS_VARIACAO, { medidas(medidas); int(campo.ordinal); zona(zona) }) { texto() }
 
     /** Mosaicos dos campos usados: valor `fmtN(último, 1)`, rótulo com a variação quando existe. */
-    fun mosaicos(medidas: List<Medida>, zona: ZoneId = ZoneId.systemDefault()): List<MosaicoMedida> {
-        val ult = ultimos(medidas)
-        return usados(medidas).map { c ->
-            val v = variacao(medidas, c, zona)
-            MosaicoMedida(c, Num.fmtN(ult[c], 1), c.unidade, if (v.isNotEmpty()) "${c.rotulo} · $v" else c.rotulo)
+    fun mosaicos(medidas: List<Medida>, zona: ZoneId = ZoneId.systemDefault()): List<MosaicoMedida> =
+        Nativo.op(Op.MEDIDAS_MOSAICOS, { medidas(medidas); zona(zona) }) {
+            lista { CAMPOS_MED[int()].let { MosaicoMedida(it, texto(), it.unidade, texto()) } }
         }
-    }
 
     /**
      * Métrica do gráfico: mantém [atual] se for um campo usado; senão o primeiro usado; sem nenhum usado, `PESO`
@@ -110,11 +93,7 @@ object Medidas {
         medidas.mapNotNull { m -> campo.valor(m)?.let { Ponto(m.data, it) } }
 
     /** Texto de um registo na lista: `"Peso 72,4 kg · Cintura 80 cm"` + `" · {notas}"`. */
-    fun textoRegisto(m: Medida): String {
-        val partes = CampoMed.entries.mapNotNull { c -> c.valor(m)?.let { "${c.rotulo} ${Num.fmtN(it, 1)} ${c.unidade}" } }
-        val base = partes.joinToString(" · ")
-        return if (m.notas.isNotEmpty()) "$base · ${m.notas}" else base
-    }
+    fun textoRegisto(m: Medida): String = Nativo.op(Op.MEDIDAS_TEXTO, { medida(m) }) { texto() }
 
     /** Valor de um campo para o formulário (edição ou placeholder do último valor): `fmtN(v)` com 2 casas; "" se null. */
     fun textoCampo(v: Double?): String = Num.fmtN(v)
@@ -123,10 +102,8 @@ object Medidas {
     fun pesoAtual(medidas: List<Medida>): Medida? = medidas.lastOrNull { (it.peso ?: 0.0) != 0.0 }
 
     /** Cartão de atalho para as medidas no ecrã Progresso. */
-    fun cartao(medidas: List<Medida>, zona: ZoneId = ZoneId.systemDefault()): CartaoMedidas {
-        val p = pesoAtual(medidas) ?: return CartaoMedidas("Medidas", "Regista o teu peso e as tuas medidas", null)
-        return CartaoMedidas("${Num.fmtKg(p.peso)} kg", "peso a ${Datas.fDataAno(p.data, zona)} · ver medidas", p)
-    }
+    fun cartao(medidas: List<Medida>, zona: ZoneId = ZoneId.systemDefault()): CartaoMedidas =
+        Nativo.op(Op.MEDIDAS_CARTAO, { medidas(medidas); zona(zona) }) { CartaoMedidas(texto(), texto(), talvez { medidas[int()] }) }
 
     /**
      * Constrói o registo a gravar a partir do formulário (`medGuardar` da web). Devolve null se nenhum campo tiver
@@ -143,20 +120,13 @@ object Medidas {
         agora: Long,
         novoId: () -> String,
         zona: ZoneId = ZoneId.systemDefault(),
-    ): Medida? {
-        var m = Medida(
-            id = id ?: novoId(),
-            data = data?.atTime(12, 0)?.atZone(zona)?.toInstant()?.toEpochMilli() ?: agora,
-            notas = notas.trim(),
-        )
-        var algum = false
-        for (c in CampoMed.entries) {
-            val v = Num.ler(textos[c]) ?: continue
-            m = c.com(m, v)
-            algum = true
-        }
-        return if (algum) m else null
-    }
+    ): Medida? = Nativo.op(
+        Op.MEDIDAS_CRIAR,
+        {
+            texto(id ?: novoId()); longoOu(data?.toEpochDay()); texto(notas); lista(CAMPOS_MED) { textoOu(textos[it]) }
+            longo(agora); zona(zona)
+        },
+    ) { talvez { medida() } }
 
     /** Junta (ou substitui pelo id) um registo à lista e volta a ordenar por data ascendente. */
     fun juntar(medidas: List<Medida>, m: Medida): List<Medida> =

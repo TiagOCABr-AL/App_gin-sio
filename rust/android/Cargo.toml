@@ -1,0 +1,14 @@
+[package]
+name = "bigorna-android"
+description = "Ponte entre a app Android (Kotlin) e a lógica em Rust"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "bigorna"
+crate-type = ["cdylib"]
+
+[dependencies]
+bigorna-nucleo = { path = "../nucleo" }
+jni-sys = "0.4"
