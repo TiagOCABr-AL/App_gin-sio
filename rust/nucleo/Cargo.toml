@@ -1,0 +1,14 @@
+[package]
+name = "bigorna-nucleo"
+description = "Lógica da BIGorna sem interface: regras do treino, estatísticas, importação/exportação e sincronização"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+indexmap = "2"
+jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-concatenated", "tzdb-bundle-always"] }
+regex-lite = "0.1"
+serde = { version = "1", default-features = false }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "raw_value"] }
+unicode-normalization = { version = "0.1", default-features = false, features = ["std"] }

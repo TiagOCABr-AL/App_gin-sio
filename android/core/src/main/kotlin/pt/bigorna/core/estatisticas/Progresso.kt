@@ -1,20 +1,17 @@
 package pt.bigorna.core.estatisticas
 
-import pt.bigorna.core.biblioteca.Catalogo
-import pt.bigorna.core.modelo.Estado
-import pt.bigorna.core.modelo.Serie
-import pt.bigorna.core.modelo.TipoEx
-import pt.bigorna.core.modelo.TipoSerie
-import pt.bigorna.core.modelo.Treino
-import pt.bigorna.core.regras.Analise
-import pt.bigorna.core.regras.Recordes
-import pt.bigorna.core.regras.TextoSerie
-import pt.bigorna.core.util.Datas
-import pt.bigorna.core.util.Num
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.max
+import pt.bigorna.core.biblioteca.Catalogo
+import pt.bigorna.core.modelo.Estado
+import pt.bigorna.core.modelo.Treino
+import pt.bigorna.core.nativo.Alca
+import pt.bigorna.core.nativo.Leitor
+import pt.bigorna.core.nativo.Nativo
+import pt.bigorna.core.nativo.Op
+import pt.bigorna.core.regras.Analise
+import pt.bigorna.core.util.Datas
 
 /** Mosaico de número: [valor] grande e [rotulo] por baixo. */
 data class Mosaico(val valor: String, val rotulo: String)
@@ -129,7 +126,7 @@ data class LinhaExercicio(val exId: String, val nome: String, val sigla: String,
  */
 class Progresso(
     private val estado: Estado,
-    private val catalogo: Catalogo,
+    catalogo: Catalogo,
     private val analise: Analise,
     val agora: Long,
     private val zona: ZoneId = ZoneId.systemDefault(),
@@ -164,139 +161,39 @@ class Progresso(
     /** Os 10 exercícios mais feitos (vazio → `"Termina o primeiro treino para veres aqui a tua evolução."`). */
     val topExercicios: List<LinhaExercicio>
 
-    private val hoje: LocalDate = dia(agora)
-    private val porDia: Map<LocalDate, List<Treino>>
+    /** Os treinos por dia e os totais, do lado do Rust. */
+    private val alca: Alca
 
     init {
-        val iniMes = hoje.withDayOfMonth(1).atStartOfDay(zona).toInstant().toEpochMilli()
-        val segunda = segundaDe(hoje)
-        val iniSem = inicioDia(segunda)
-        val iniSemAnt = inicioDia(segunda.minusDays(7))
-        val inicios12 = LongArray(12) { i -> inicioDia(segunda.minusDays(7L * (11 - i))) }
-        val lim30 = agora - 30 * DIA_MS
-
-        val atual = AcumSemana()
-        val anterior = AcumSemana()
-        val n12 = IntArray(12)
-        val v12 = DoubleArray(12)
-        val h12 = DoubleArray(12)
-        val semanasComTreino = HashSet<Long>()
-        val dias = HashMap<LocalDate, MutableList<Treino>>()
-        val grupos30 = LinkedHashMap<String, Int>()
-        val porEx = LinkedHashMap<String, AcumEx>()
-        var mes = 0
-        var msTotal = 0L
-
-        for (t in estado.treinos) {
-            val d = dia(t.inicio)
-            val durMs = (t.fim ?: t.inicio) - t.inicio
-            msTotal += durMs
-            if (t.inicio >= iniMes) mes++
-            semanasComTreino += inicioDia(segundaDe(d))
-            dias.getOrPut(d) { ArrayList(1) } += t
-
-            // o volume só é preciso nas últimas 12 semanas (que incluem esta e a anterior)
-            if (t.inicio >= inicios12[0]) {
-                val vol = analise.volume(t)
-                when {
-                    t.inicio >= iniSem -> atual.juntar(t, d, vol, durMs)
-                    t.inicio >= iniSemAnt -> anterior.juntar(t, d, vol, durMs)
-                }
-                var i = 11
-                while (inicios12[i] > t.inicio) i--
-                n12[i]++
-                v12[i] += vol
-                h12[i] += durMs / 36e5
-            }
-            val recente = t.inicio >= lim30
-            for (e in t.exercicios) {
-                val ac = porEx.getOrPut(e.exId) { AcumEx(catalogo.ex(e.exId).tipo) }
-                ac.blocos++
-                var naoAq = 0
-                for (s in e.series) {
-                    if (s.tipo == TipoSerie.A) continue
-                    naoAq++
-                    val v = if (ac.tipo == TipoEx.KG) (s.kg ?: 0.0) else Recordes.principal(ac.tipo, s)
-                    if (v > ac.melhorV) { ac.melhorV = v; ac.melhor = s }
-                }
-                if (recente) {
-                    val g = grupo(e.exId)
-                    grupos30[g] = (grupos30[g] ?: 0) + naoAq
-                }
-            }
-        }
-
-        esteMes = mes
-        horas = msTotal / 36e5
-        porDia = dias
-
-        var seq = 0
-        var w = segunda
-        if (inicioDia(w) !in semanasComTreino) w = w.minusDays(7)
-        while (inicioDia(w) in semanasComTreino) { seq++; w = w.minusDays(7) }
-        semanasSeguidas = seq
-
-        numeros = listOf(
-            Mosaico(total.toString(), "treinos no total"),
-            Mosaico(esteMes.toString(), "este mês"),
-            Mosaico(seq.toString(), if (seq == 1) "semana seguida" else "semanas seguidas"),
-            Mosaico(Num.fmtN(horas, 1), "horas a treinar"),
-        )
-
-        val a = atual.estat()
-        val b = anterior.estat()
-        fun comp(x: Double, y: Double, texto: String) = "semana passada: $texto" to (x >= y && x != 0.0)
-        val mosaicos = listOf(
-            Triple(a.dias.toString(), if (a.dias == 1) "dia de treino" else "dias de treino", comp(a.dias.toDouble(), b.dias.toDouble(), b.dias.toString())),
-            Triple(kgT(a.volume), "volume", comp(a.volume, b.volume, kgT(b.volume))),
-            Triple(a.series.toString(), "séries", comp(a.series.toDouble(), b.series.toDouble(), b.series.toString())),
-            Triple(Datas.fmtDur(a.duracaoMs), "a treinar", comp(a.duracaoMs.toDouble(), b.duracaoMs.toDouble(), Datas.fmtDur(b.duracaoMs))),
-        ).map { (v, r, c) -> MosaicoComparado(v, r, c.first, c.second) }
-        semana = ResumoSemana(
-            inicio = iniSem,
-            desde = "desde ${Datas.fData(iniSem, zona)}",
-            atual = a,
-            anterior = b,
-            mosaicos = mosaicos,
-            musculos = a.grupos.filter { it.second != 0 }.sortedByDescending { it.second },
-        )
-
-        semanas = List(12) { i ->
-            val ds = segunda.minusDays(7L * (11 - i))
-            Semana12(inicios12[i], "${ds.dayOfMonth}/${ds.monthValue}", n12[i], v12[i], h12[i])
-        }
-
-        val gl = grupos30.entries.map { it.key to it.value }.sortedByDescending { it.second }
-        val gmax = max(1, gl.maxOfOrNull { it.second } ?: 0)
-        musculos30 = gl.map { (g, n) -> LinhaMusculo(g, n, n.toFloat() / gmax) }
-
-        topExercicios = porEx.entries.sortedByDescending { it.value.blocos }.take(10).map { (id, ac) ->
-            val x = catalogo.ex(id)
-            val melhor = ac.melhor?.let { TextoSerie.de(ac.tipo, it) } ?: "—"
-            LinhaExercicio(
-                exId = id,
-                nome = x.nome,
-                sigla = x.grupo.ifEmpty { "?" }.take(2),
-                treinos = ac.blocos,
-                melhor = melhor,
-                sub = "${ac.blocos} ${if (ac.blocos == 1) "treino" else "treinos"} · melhor: $melhor",
+        val r = Nativo.executar(Op.PROGRESSO_NOVO) { alca(analise.alca); longo(agora); zona(zona) }
+        with(Leitor(r)) {
+            alca = Alca(longo())
+            int() // total
+            esteMes = int()
+            semanasSeguidas = int()
+            horas = real()
+            numeros = lista { Mosaico(texto(), texto()) }
+            semana = ResumoSemana(
+                inicio = longo(),
+                desde = texto(),
+                atual = estatSemana(),
+                anterior = estatSemana(),
+                mosaicos = lista { MosaicoComparado(texto(), texto(), texto(), sim()) },
+                musculos = lista { texto() to int() },
             )
+            semanas = lista { Semana12(longo(), texto(), int(), real(), real()) }
+            musculos30 = lista { LinhaMusculo(texto(), int(), real32()) }
+            topExercicios = lista { LinhaExercicio(texto(), texto(), texto(), int(), texto(), texto()) }
         }
     }
 
+    private fun Leitor.estatSemana() = EstatSemana(int(), int(), real(), int(), longo(), lista { texto() to int() })
+
     /** Barras do gráfico das 12 semanas para a métrica escolhida. */
     fun barras(m: MetricaSemanas): List<Barra> {
-        val valores = semanas.map { it.valor(m) }
-        val maximo = max(valores.max(), 1.0)
-        return semanas.mapIndexed { i, s ->
-            val v = valores[i]
-            Barra(
-                valor = v,
-                altura = max(2.0, 100 * v / maximo * .78).toFloat() / 100f,
-                texto = if (v == 0.0) "" else textoBarra(m, v),
-                rotulo = s.rotulo,
-                zero = v == 0.0,
-            )
+        var i = 0
+        return Nativo.op(Op.PROGRESSO_BARRAS, { alca(alca); byte(m.ordinal) }) {
+            lista { Barra(valor = real(), altura = real32(), texto = texto(), rotulo = semanas[i++].rotulo, zero = sim()) }
         }
     }
 
@@ -304,24 +201,19 @@ class Progresso(
      * Mês do calendário com deslocamento [desloc] em meses (0 = mês atual, -1 = anterior, …). O botão `›` só fica
      * ativo com [desloc] < 0 ([MesCalendario.podeAvancar]).
      */
-    fun calendario(desloc: Int): MesCalendario {
-        val m = hoje.withDayOfMonth(1).plusMonths(desloc.toLong())
-        var total = 0
-        val dias = (1..m.lengthOfMonth()).map { d ->
-            val data = m.withDayOfMonth(d)
-            val n = porDia[data]?.size ?: 0
-            total += n
-            DiaCalendario(d, data, n, data == hoje)
-        }
-        return MesCalendario(
+    fun calendario(desloc: Int): MesCalendario = Nativo.op(Op.PROGRESSO_CALENDARIO, { alca(alca); int(desloc) }) {
+        val ano = int()
+        val mes = int()
+        var d = 0
+        MesCalendario(
             desloc = desloc,
-            ano = m.year,
-            mes = m.monthValue,
-            titulo = "${MESES[m.monthValue - 1].replaceFirstChar { it.uppercaseChar() }} ${m.year}",
-            total = total,
-            totalTexto = "$total ${if (total == 1) "treino" else "treinos"}",
-            vazios = m.dayOfWeek.value - 1,
-            dias = dias,
+            ano = ano,
+            mes = mes,
+            titulo = texto(),
+            total = int(),
+            totalTexto = texto(),
+            vazios = int(),
+            dias = lista { d++; DiaCalendario(d, LocalDate.of(ano, mes, d), int(), sim()) },
             podeAvancar = desloc < 0,
         )
     }
@@ -330,55 +222,16 @@ class Progresso(
      * Treinos começados num dia (pela ordem do histórico, mais recente primeiro). Se for só um, abre-se o detalhe;
      * senão mostra-se o diálogo "Treinos deste dia" com [textoOpcaoDia].
      */
-    fun treinosDoDia(data: LocalDate): List<Treino> = porDia[data].orEmpty()
+    fun treinosDoDia(data: LocalDate): List<Treino> =
+        Nativo.op(Op.PROGRESSO_DIA, { alca(alca); longo(data.toEpochDay()) }) { lista { estado.treinos[int()] } }
 
     /** Opção do diálogo "Treinos deste dia": `"{HH:MM} · {nome}"`. */
     fun textoOpcaoDia(t: Treino): String = "${Datas.fHora(t.inicio, zona)} · ${t.nome}"
 
     /** Detalhe e progresso de um exercício. */
-    fun exercicio(exId: String): ProgressoExercicio = ProgressoExercicio(exId, estado, catalogo, zona)
-
-    private fun grupo(exId: String): String = catalogo.ex(exId).grupo.ifEmpty { "Outro" }
-
-    private fun dia(ms: Long): LocalDate = LocalDate.ofInstant(Instant.ofEpochMilli(ms), zona)
-
-    private fun inicioDia(d: LocalDate): Long = d.atStartOfDay(zona).toInstant().toEpochMilli()
-
-    private fun segundaDe(d: LocalDate): LocalDate = d.minusDays((d.dayOfWeek.value - 1).toLong())
-
-    private inner class AcumSemana {
-        var n = 0
-        val dias = HashSet<LocalDate>()
-        var v = 0.0
-        var s = 0
-        var d = 0L
-        val g = LinkedHashMap<String, Int>()
-
-        fun juntar(t: Treino, dia: LocalDate, vol: Double, dur: Long) {
-            n++
-            dias += dia
-            v += vol
-            d += dur
-            for (e in t.exercicios) {
-                val k = e.series.count { it.tipo != TipoSerie.A && it.feita }
-                s += k
-                val gr = grupo(e.exId)
-                g[gr] = (g[gr] ?: 0) + k
-            }
-        }
-
-        fun estat() = EstatSemana(n, dias.size, v, s, d, g.entries.map { it.key to it.value })
-    }
-
-    private class AcumEx(val tipo: TipoEx) {
-        var blocos = 0
-        var melhorV = 0.0
-        var melhor: Serie? = null
-    }
+    fun exercicio(exId: String): ProgressoExercicio = ProgressoExercicio(exId, analise, zona)
 
     companion object {
-        private const val DIA_MS = 86_400_000L
-
         /** Nomes dos meses (minúsculas, pt-PT). */
         val MESES: List<String> = listOf(
             "janeiro", "fevereiro", "março", "abril", "maio", "junho",
@@ -386,13 +239,10 @@ class Progresso(
         )
 
         /** Volume em toneladas a partir de 1000 kg: `"1,2 t"`, senão `"850 kg"`. */
-        fun kgT(v: Double): String = if (v >= 1000) "${Num.fmtN(v / 1000, 1)} t" else "${Num.fmtKg(v)} kg"
+        fun kgT(v: Double): String = Nativo.op(Op.PROGRESSO_KG_T, { real(v) }) { texto() }
 
         /** Texto por cima de uma barra semanal (valor ≠ 0). */
-        fun textoBarra(m: MetricaSemanas, v: Double): String = when (m) {
-            MetricaSemanas.TREINOS -> v.toLong().toString()
-            MetricaSemanas.VOLUME -> if (v >= 1000) "${Num.fmtN(v / 1000, 1)} t" else Num.fmtKg(v)
-            MetricaSemanas.HORAS -> Num.fmtN(v, 1)
-        }
+        fun textoBarra(m: MetricaSemanas, v: Double): String =
+            Nativo.op(Op.PROGRESSO_TEXTO_BARRA, { byte(m.ordinal); real(v) }) { texto() }
     }
 }

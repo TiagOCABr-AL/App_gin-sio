@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["servidor"]
+members = ["servidor", "nucleo", "android"]
 
 [workspace.package]
 version = "3.0.0"

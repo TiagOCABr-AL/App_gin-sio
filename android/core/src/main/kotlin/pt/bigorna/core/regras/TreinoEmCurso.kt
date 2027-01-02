@@ -1,19 +1,21 @@
 package pt.bigorna.core.regras
 
 import pt.bigorna.core.biblioteca.TiposEx
-import pt.bigorna.core.modelo.Alvo
 import pt.bigorna.core.modelo.CampoSerie
 import pt.bigorna.core.modelo.ExTreino
 import pt.bigorna.core.modelo.Rotina
 import pt.bigorna.core.modelo.Serie
-import pt.bigorna.core.modelo.TipoEx
 import pt.bigorna.core.modelo.TipoSerie
 import pt.bigorna.core.modelo.Treino
-import pt.bigorna.core.util.Constantes
-import pt.bigorna.core.util.Datas
+import pt.bigorna.core.nativo.Alca
+import pt.bigorna.core.nativo.Escritor
+import pt.bigorna.core.nativo.Leitor
+import pt.bigorna.core.nativo.Nativo
+import pt.bigorna.core.nativo.Op
+import pt.bigorna.core.regras.Analise.Companion.recordeVivo
+import pt.bigorna.core.regras.Analise.Companion.recordes
 import pt.bigorna.core.util.Ids
 import pt.bigorna.core.util.Num
-import kotlin.math.max
 
 /**
  * Objetivo de um exercício ao começar um treino (vem da rotina, de "Repetir" ou de nada).
@@ -150,7 +152,7 @@ class TreinoEmCurso(
     val analise: Analise,
     private val novoSs: () -> String = Ids::superset,
 ) {
-    private val def get() = analise.estado.def
+    private val h: Alca get() = analise.alca
 
     // ---------- começar ----------
 
@@ -159,31 +161,24 @@ class TreinoEmCurso(
      * (aquecimento onde a última vez era aquecimento); descanso = alvo → último → definições;
      * alvo = `{reps: alvo.reps || "", kg: alvo.kg}` ou null sem alvo.
      */
-    fun novoExTreino(exId: String, alvo: AlvoEx? = null): ExTreino {
-        val prev = analise.ultimo(exId)
-        val n = alvo?.series?.takeIf { it != 0 } ?: prev?.series?.size?.takeIf { it != 0 } ?: Constantes.SERIES_DEF
-        val series = List(n) { j -> Serie(tipo = if (prev?.series?.getOrNull(j)?.tipo == TipoSerie.A) TipoSerie.A else TipoSerie.N, feito = false) }
-        return ExTreino(
-            exId = exId,
-            nota = "",
-            ss = alvo?.ss?.ifEmpty { null },
-            descanso = alvo?.descanso ?: prev?.descanso ?: def.descanso,
-            alvo = alvo?.let { Alvo(reps = it.reps.orEmpty(), kg = it.kg) },
-            series = series,
-        )
+    fun novoExTreino(exId: String, alvo: AlvoEx? = null): ExTreino =
+        Nativo.op(Op.TREINO_EX_NOVO, { alca(h); texto(exId); talvez(alvo) { alvoEx(it) } }) { exTreino() }
+
+    private fun Escritor.alvoEx(a: AlvoEx) {
+        texto(a.exId); intOu(a.series); textoOu(a.reps); realOu(a.kg); intOu(a.descanso); textoOu(a.ss)
     }
 
     /**
      * `comecar(modelo)`: treino novo (nome por defeito "Treino"). A confirmação "Já tens um treino em curso…"
      * fica com a UI.
      */
-    fun comecar(modelo: ModeloTreino?, agora: Long, id: String = Ids.novo()): Treino = Treino(
-        id = id,
-        nome = modelo?.nome?.ifEmpty { null } ?: Constantes.NOME_TREINO,
-        rotinaId = modelo?.rotinaId?.ifEmpty { null },
-        inicio = agora,
-        exercicios = modelo?.exercicios.orEmpty().map { novoExTreino(it.exId, it) },
-    )
+    fun comecar(modelo: ModeloTreino?, agora: Long, id: String = Ids.novo()): Treino = Nativo.op(
+        Op.TREINO_COMECAR,
+        {
+            alca(h); textoOu(modelo?.nome); textoOu(modelo?.rotinaId); lista(modelo?.exercicios.orEmpty()) { alvoEx(it) }
+            longo(agora); texto(id)
+        },
+    ) { treino() }
 
     // ---------- anterior e placeholders ----------
 
@@ -193,7 +188,13 @@ class TreinoEmCurso(
 
     /** Série equivalente do último treino para a série [j] do exercício [i] ([serieAnterior]). */
     fun anterior(t: Treino, i: Int, j: Int, edicao: Boolean = false): Serie? =
-        serieAnterior(anteriorDoEx(t, i, edicao), t.exercicios[i], j)
+        Nativo.op(Op.TREINO_ANTERIOR, { umEx(t, i); int(j); sim(edicao) }) { talvez { serie() } }
+
+    /** Argumentos das regras que só olham para o exercício [i]: o histórico, o treino só com esse exercício e a posição 0. */
+    private fun Escritor.umEx(t: Treino, i: Int) { alca(h); treino(t, so = i); int(0) }
+
+    /** Argumentos das operações sobre o treino inteiro no exercício [i]. */
+    private fun Escritor.em(t: Treino, i: Int) { alca(h); treino(t); int(i) }
 
     /**
      * `placeholder(e, j, campo)`, por prioridade:
@@ -202,22 +203,7 @@ class TreinoEmCurso(
      * 3. sem alvo → null; kg → `alvo.kg`; reps/seg → primeiro número de `alvo.reps`; outros → null.
      */
     fun placeholder(t: Treino, i: Int, j: Int, campo: CampoSerie, edicao: Boolean = false): Double? =
-        placeholder(t.exercicios[i], j, campo, anteriorDoEx(t, i, edicao))
-
-    private fun placeholder(e: ExTreino, j: Int, campo: CampoSerie, prev: ExTreino?): Double? {
-        val sug = e.sugKg
-        if (sug != null && sug != 0.0 && !sug.isNaN() && e.series.getOrNull(j)?.tipo != TipoSerie.A) {
-            if (campo == CampoSerie.KG) return sug
-            if (campo == CampoSerie.REPS && e.alvo != null) return Num.primeiroNum(e.alvo.reps)
-        }
-        serieAnterior(prev, e, j)?.valor(campo)?.let { return it }
-        val alvo = e.alvo ?: return null
-        return when (campo) {
-            CampoSerie.KG -> alvo.kg
-            CampoSerie.REPS, CampoSerie.SEG -> Num.primeiroNum(alvo.reps)
-            else -> null
-        }
-    }
+        Nativo.op(Op.TREINO_PLACEHOLDER, { umEx(t, i); int(j); byte(campo.ordinal); sim(edicao) }) { realOu() }
 
     /** Colunas da tabela do exercício [i]. */
     fun colunas(t: Treino, i: Int): List<CampoSerie> = TiposEx.colunas(analise.ex(t.exercicios[i].exId).tipo)
@@ -228,24 +214,27 @@ class TreinoEmCurso(
      */
     fun linhas(t: Treino, i: Int, recordes: Map<Int, Int> = emptyMap(), edicao: Boolean = false): List<LinhaSerie> {
         val e = t.exercicios[i]
-        val tipo = analise.ex(e.exId).tipo
-        val cols = TiposEx.colunas(tipo)
-        val prev = anteriorDoEx(t, i, edicao)
-        val rotulos = TextoSerie.rotulos(e.series)
-        val rec = recordes[i]
-        return e.series.mapIndexed { j, s ->
-            val p = serieAnterior(prev, e, j)
-            LinhaSerie(
-                serie = s,
-                rotulo = rotulos[j],
-                descricao = "Série ${j + 1}, ${Constantes.NOME_SERIE.getValue(s.tipo)}",
-                anterior = p,
-                textoAnterior = TextoSerie.anterior(tipo, p),
-                placeholders = cols.associateWith { c -> placeholder(e, j, c, prev) },
-                recorde = rec == j,
-                extra = TextoSerie.extra(s),
-            )
+        val cols = colunas(t, i)
+        var j = 0
+        return Nativo.op(Op.TREINO_LINHAS, { umEx(t, i); intOu(recordes[i]); sim(edicao) }) {
+            lista {
+                LinhaSerie(
+                    serie = e.series[j++],
+                    rotulo = texto(),
+                    descricao = texto(),
+                    anterior = talvez { serie() },
+                    textoAnterior = texto(),
+                    placeholders = realOuPorColuna(cols),
+                    recorde = sim(),
+                    extra = texto(),
+                )
+            }
         }
+    }
+
+    private fun Leitor.realOuPorColuna(cols: List<CampoSerie>): Map<CampoSerie, Double?> {
+        int()
+        return cols.associateWith { realOu() }
     }
 
     // ---------- séries ----------
@@ -264,66 +253,30 @@ class TreinoEmCurso(
         mudaSerie(t, i, j) { it.com(campo, Num.ler(texto)) }
 
     /** Tocou em "Anterior": copia os placeholders (não nulos) de todas as colunas para a série. */
-    fun usarAnterior(t: Treino, i: Int, j: Int, edicao: Boolean = false): Treino {
-        if (i !in t.exercicios.indices || j !in t.exercicios[i].series.indices) return t
-        val prev = anteriorDoEx(t, i, edicao)
-        val e = t.exercicios[i]
-        var s = e.series[j]
-        for (c in colunas(t, i)) placeholder(e, j, c, prev)?.let { s = s.com(c, it) }
-        val novo = s
-        return mudaSerie(t, i, j) { novo }
-    }
+    fun usarAnterior(t: Treino, i: Int, j: Int, edicao: Boolean = false): Treino =
+        if (t.semSerie(i, j)) t else Nativo.op(Op.TREINO_USAR_ANTERIOR, { em(t, i); int(j); sim(edicao) }) { treino(t) }
+
+    private fun Treino.semSerie(i: Int, j: Int) = exercicios.getOrNull(i)?.series?.getOrNull(j) == null
 
     /** "+ Adicionar série": série normal por fazer, com os valores não nulos (das colunas do tipo) da última série. */
-    fun novaSerie(t: Treino, i: Int): Treino = mudaEx(t, i) { e ->
-        val u = e.series.lastOrNull()
-        var nova = Serie(tipo = TipoSerie.N, feito = false)
-        if (u != null) for (c in TiposEx.colunas(analise.ex(e.exId).tipo)) u.valor(c)?.let { nova = nova.com(c, it) }
-        e.copy(series = e.series + nova)
-    }
+    fun novaSerie(t: Treino, i: Int): Treino =
+        if (i !in t.exercicios.indices) t else Nativo.op(Op.TREINO_NOVA_SERIE, { em(t, i) }) { treino(t) }
 
     /**
      * Toque no ✓ (`feito`). Se a série não está feita: preenche os campos vazios com os placeholders, exige os
      * campos obrigatórios (senão [ResultadoMarcar.erro]), marca, e (fora de edição) calcula o recorde ao vivo,
      * o descanso a iniciar e o scroll (superset). Se já está feita: desmarca.
      */
-    fun alternarFeito(t: Treino, i: Int, j: Int, edicao: Boolean = false): ResultadoMarcar {
-        val s = t.exercicios.getOrNull(i)?.series?.getOrNull(j) ?: return ResultadoMarcar(t, false)
-        return if (s.feito != true) marcar(t, i, j, edicao) else desmarcar(t, i, j)
-    }
+    fun alternarFeito(t: Treino, i: Int, j: Int, edicao: Boolean = false): ResultadoMarcar = marca(Op.TREINO_ALTERNAR_FEITO, t, i, j, edicao)
+
+    private fun marca(op: Op, t: Treino, i: Int, j: Int, edicao: Boolean): ResultadoMarcar =
+        if (t.semSerie(i, j)) ResultadoMarcar(t, false)
+        else Nativo.op(op, { em(t, i); int(j); sim(edicao) }) {
+            ResultadoMarcar(treino(t), sim(), textoOu(), recordeVivo(), intOu(), intOu())
+        }
 
     /** Marca a série como feita (ver [alternarFeito]). Se já estava feita, não muda nada. */
-    fun marcar(t: Treino, i: Int, j: Int, edicao: Boolean = false): ResultadoMarcar {
-        val e = t.exercicios.getOrNull(i) ?: return ResultadoMarcar(t, false)
-        val s0 = e.series.getOrNull(j) ?: return ResultadoMarcar(t, false)
-        if (s0.feito == true) return ResultadoMarcar(t, true)
-        val tipo = analise.ex(e.exId).tipo
-        val cols = TiposEx.colunas(tipo)
-        val prev = anteriorDoEx(t, i, edicao)
-        var s = s0
-        for (c in cols) if (s.valor(c) == null) placeholder(e, j, c, prev)?.let { s = s.com(c, it) }
-        val opc = TiposEx.opcionais(tipo)
-        val faltam = cols.filter { s.valor(it) == null && it !in opc }
-        if (faltam.isNotEmpty()) {
-            val preenchida = s
-            return ResultadoMarcar(
-                treino = mudaSerie(t, i, j) { preenchida },
-                feita = false,
-                erro = "Preenche ${faltam.joinToString(" e ") { TiposEx.cabecalho(tipo, it) }} antes de marcar",
-            )
-        }
-        val feita = s.copy(feito = true)
-        val t2 = mudaSerie(t, i, j) { feita }
-        if (edicao) return ResultadoMarcar(t2, true)
-        val recorde = analise.recordeAoVivo(t2, i, j)
-        val lista = t2.exercicios
-        if (Supersets.ligadoAoSeguinte(lista, i)) return ResultadoMarcar(t2, true, recorde = recorde, irPara = i + 1)
-        val descanso = e.descanso?.takeIf { it > 0 }
-        var g = i
-        while (g > 0 && Supersets.ligadoAoSeguinte(lista, g - 1)) g--
-        val irPara = if (g < i && lista[g].series.any { it.feito != true }) g else null
-        return ResultadoMarcar(t2, true, recorde = recorde, descanso = descanso, irPara = irPara)
-    }
+    fun marcar(t: Treino, i: Int, j: Int, edicao: Boolean = false): ResultadoMarcar = marca(Op.TREINO_MARCAR, t, i, j, edicao)
 
     /** Desmarca a série (`feito = false`), sem mais nada. */
     fun desmarcar(t: Treino, i: Int, j: Int): ResultadoMarcar =
@@ -358,44 +311,17 @@ class TreinoEmCurso(
      * kg/pc/reps/tempo. Exige que nas 2 sessões mais recentes **todas** as séries não‑A tenham chegado ao topo
      * (reps, ou seg em tempo) com a mesma carga máxima.
      */
-    fun sugestao(t: Treino, i: Int, edicao: Boolean = false): Sugestao? {
-        val e = t.exercicios.getOrNull(i) ?: return null
-        val alvo = e.alvo
-        if (edicao || alvo == null || !def.sugestoes) return null
-        val x = analise.ex(e.exId)
-        val topo = Num.topoAlvo(alvo.reps)
-        if (topo == null || topo == 0.0) return null
-        val campo = if (x.tipo == TipoEx.TEMPO) CampoSerie.SEG else CampoSerie.REPS
-        if (x.tipo == TipoEx.DIST) return null
-        val sess = analise.sessoesRecentes(e.exId, t.id, 2)
-        if (sess.size < 2 || sess.any { ss -> ss.any { (it.valor(campo) ?: 0.0) < topo } }) return null
-        val kgs = sess.map { ss -> ss.maxOf { it.kg ?: 0.0 } }
-        if (kgs[0] != kgs[1]) return null
-        val un = if (campo == CampoSerie.SEG) "${Num.js(topo)} s" else "${Num.js(topo)} repetições"
-        if (x.tipo == TipoEx.KG || (x.tipo == TipoEx.PC && kgs[0] > 0)) {
-            val novo = Num.arredondar2(kgs[0] + def.incKg)
-            return Sugestao(
-                "Fizeste $un em todas as séries nas últimas 2 vezes com ${Num.fmtKg(kgs[0])} kg. Sobe para ${Num.fmtKg(novo)} kg.",
-                novo,
-            )
-        }
-        if (campo == CampoSerie.SEG) return Sugestao("Aguentaste $un em todas as séries nas últimas 2 vezes. Tenta ${Num.js(topo + 5)} s.")
-        val peso = if (x.tipo == TipoEx.REPS && analise.catalogo.visivel(e.exId + "-peso")) ", ou passa para a versão com peso" else ""
-        return Sugestao("Fizeste $un em todas as séries nas últimas 2 vezes. Tenta ${Num.js(topo + 1)} por série$peso.")
-    }
+    fun sugestao(t: Treino, i: Int, edicao: Boolean = false): Sugestao? =
+        if (i !in t.exercicios.indices) null
+        else Nativo.op(Op.TREINO_SUGESTAO, { umEx(t, i); sim(edicao) }) { talvez { Sugestao(texto(), realOu()) } }
 
     /**
      * O que a dica de sobrecarga mostra: null se dispensada (`semSug`) ou sem sugestão; depois de aplicada,
      * `"Sugestão aplicada: {kg} kg."` sem botão.
      */
-    fun dicaSugestao(t: Treino, i: Int, edicao: Boolean = false): DicaSugestao? {
-        val e = t.exercicios.getOrNull(i) ?: return null
-        if (e.semSug == true) return null
-        val sg = sugestao(t, i, edicao) ?: return null
-        val aplicada = e.sugKg?.takeIf { it != 0.0 && !it.isNaN() }
-        return if (aplicada != null) DicaSugestao("Sugestão aplicada: ${Num.fmtKg(aplicada)} kg.", null)
-        else DicaSugestao(sg.texto, sg.kg)
-    }
+    fun dicaSugestao(t: Treino, i: Int, edicao: Boolean = false): DicaSugestao? =
+        if (i !in t.exercicios.indices) null
+        else Nativo.op(Op.TREINO_DICA_SUGESTAO, { umEx(t, i); sim(edicao) }) { talvez { DicaSugestao(texto(), realOu()) } }
 
     /** "Aplicar": `sugKg = kg` (os placeholders passam a usá-lo). */
     fun aplicarSugestao(t: Treino, i: Int, kg: Double): Treino = mudaEx(t, i) { it.copy(sugKg = kg) }
@@ -410,23 +336,14 @@ class TreinoEmCurso(
      * passo 2,5 kg (base ≥ 40) ou 1 kg; séries A de 50% × 8, 70% × 5 e 85% × 3, arredondadas ao passo
      * (`Math.round`, metades para cima) e nunca abaixo do passo.
      */
-    fun aquecimento(t: Treino, i: Int, edicao: Boolean = false): List<Serie>? {
-        val e = t.exercicios.getOrNull(i) ?: return null
-        if (analise.ex(e.exId).tipo != TipoEx.KG) return null
-        val j = e.series.indexOfFirst { it.tipo != TipoSerie.A }
-        if (j < 0) return null
-        val base = e.series[j].kg ?: placeholder(t, i, j, CampoSerie.KG, edicao)
-        if (base == null || base == 0.0 || base.isNaN() || base < 20) return null
-        return series(base)
-    }
+    fun aquecimento(t: Treino, i: Int, edicao: Boolean = false): List<Serie>? =
+        if (i !in t.exercicios.indices) null
+        else Nativo.op(Op.TREINO_AQUECIMENTO, { umEx(t, i); sim(edicao) }) { talvez { series() } }
 
     /** Dica de aquecimento a mostrar (não dispensada, sem aquecimentos nem séries feitas, fora de edição). */
-    fun dicaAquecimento(t: Treino, i: Int, edicao: Boolean = false): DicaAquecimento? {
-        val e = t.exercicios.getOrNull(i) ?: return null
-        if (e.semAq == true || edicao || e.series.any { it.tipo == TipoSerie.A } || e.series.any { it.feito == true }) return null
-        val aq = aquecimento(t, i, edicao) ?: return null
-        return DicaAquecimento(textoAquecimento(aq), aq)
-    }
+    fun dicaAquecimento(t: Treino, i: Int, edicao: Boolean = false): DicaAquecimento? =
+        if (i !in t.exercicios.indices) null
+        else Nativo.op(Op.TREINO_DICA_AQUECIMENTO, { umEx(t, i); sim(edicao) }) { talvez { DicaAquecimento(texto(), series()) } }
 
     /** "Adicionar" na dica: insere as séries de aquecimento no início. */
     fun adicionarAquecimento(t: Treino, i: Int, edicao: Boolean = false): Treino {
@@ -441,34 +358,25 @@ class TreinoEmCurso(
 
     /** "Adicionar exercício": acrescenta cada id (pela ordem) com [novoExTreino] sem alvo. */
     fun adicionarExercicios(t: Treino, ids: List<String>): Treino =
-        t.copy(exercicios = t.exercicios + ids.map { novoExTreino(it) })
+        Nativo.op(Op.TREINO_JUNTAR_EXS, { alca(h); treino(t); textos(ids) }) { treino(t) }
 
     private fun normalizado(t: Treino, exs: List<ExTreino>): Treino = t.copy(exercicios = Supersets.normalizar(exs, novoSs))
 
     /** "Subir" ([d] = -1) / "Descer" ([d] = +1); nos extremos não muda nada. */
-    fun moverExercicio(t: Treino, i: Int, d: Int): Treino {
-        val k = i + d
-        if (i !in t.exercicios.indices || k !in t.exercicios.indices || d == 0) return t
-        val l = t.exercicios.toMutableList()
-        l.add(k, l.removeAt(i))
-        return normalizado(t, l)
-    }
+    fun moverExercicio(t: Treino, i: Int, d: Int): Treino =
+        Supersets.mover(t.exercicios, i, d, novoSs)?.let { t.copy(exercicios = it) } ?: t
 
     /** "Remover exercício" (sem confirmação). */
-    fun removerExercicio(t: Treino, i: Int): Treino {
-        if (i !in t.exercicios.indices) return t
-        return normalizado(t, t.exercicios.filterIndexed { k, _ -> k != i })
-    }
+    fun removerExercicio(t: Treino, i: Int): Treino =
+        if (i !in t.exercicios.indices) t else t.copy(exercicios = Supersets.remover(t.exercicios, i, novoSs))
 
     /**
      * "Trocar exercício": [novoExTreino] do novo id com os mesmos tipos de série (sem valores, por fazer) e o mesmo
      * superset; perde notas e valores.
      */
-    fun trocarExercicio(t: Treino, i: Int, novoId: String): Treino {
-        val e = t.exercicios.getOrNull(i) ?: return t
-        val n = novoExTreino(novoId).copy(series = e.series.map { Serie(tipo = it.tipo, feito = false) }, ss = e.ss)
-        return normalizado(t, t.exercicios.toMutableList().also { it[i] = n })
-    }
+    fun trocarExercicio(t: Treino, i: Int, novoId: String): Treino =
+        if (i !in t.exercicios.indices) t
+        else Nativo.op(Op.TREINO_TROCAR_EX, { em(t, i); texto(novoId) }) { comIds(novoSs) { treino(t) } }
 
     /** "Tempo de descanso": define o descanso (s) do exercício. */
     fun mudarDescanso(t: Treino, i: Int, seg: Int): Treino {
@@ -486,104 +394,42 @@ class TreinoEmCurso(
      * Meta do cartão: `"Sem descanso: segue para o próximo"` (ligado ao seguinte) ou `"Descanso {M:SS}"`,
      * mais `" · objetivo {reps}"` + `" a {kg} kg"` se o alvo tem reps ou kg.
      */
-    fun metaExercicio(t: Treino, i: Int): String {
-        val e = t.exercicios[i]
-        val desc = if (Supersets.ligadoAoSeguinte(t.exercicios, i)) "Sem descanso: segue para o próximo"
-        else "Descanso " + Datas.fmtDesc(e.descanso ?: 0)
-        val a = e.alvo
-        val kg = a?.kg?.takeIf { it != 0.0 && !it.isNaN() }
-        val alvo = if (a != null && (a.reps.isNotEmpty() || kg != null)) " · objetivo ${a.reps}" + (if (kg != null) " a ${Num.fmtKg(kg)} kg" else "") else ""
-        return desc + alvo
-    }
+    fun metaExercicio(t: Treino, i: Int): String = Nativo.op(Op.TREINO_META_EX, { treino(t); int(i) }) { texto() }
 
     /**
      * `proximaSerie()`: primeira série por fazer → `"{nome}, aquecimento"` ou `"{nome}, série {n}"` (n conta as
      * séries não‑A até ela); tudo feito → `""`.
      */
-    fun proximaSerie(t: Treino?): String {
-        if (t == null) return ""
-        for (e in t.exercicios) {
-            val j = e.series.indexOfFirst { it.feito != true }
-            if (j >= 0) {
-                val nome = analise.ex(e.exId).nome
-                if (e.series[j].tipo == TipoSerie.A) return "$nome, aquecimento"
-                val n = e.series.subList(0, j + 1).count { it.tipo != TipoSerie.A }
-                return "$nome, série $n"
-            }
-        }
-        return ""
-    }
+    fun proximaSerie(t: Treino?): String = if (t == null) "" else Nativo.op(Op.TREINO_PROXIMA, { alca(h); treino(t) }) { texto() }
 
     // ---------- terminar ----------
 
     /** Contagens de "Terminar": séries feitas, preenchidas (não feitas com algum valor) e se há séries por fazer. */
-    fun contagem(t: Treino): ContagemTerminar {
-        var feitas = 0
-        var preench = 0
-        var naoFeitas = false
-        for (e in t.exercicios) for (s in e.series) {
-            if (s.feito == true) feitas++ else naoFeitas = true
-            if (preenchida(s)) preench++
-        }
-        return ContagemTerminar(feitas, preench, naoFeitas)
-    }
+    fun contagem(t: Treino): ContagemTerminar =
+        Nativo.op(Op.TREINO_CONTAGEM, { treino(t) }) { ContagemTerminar(int(), int(), sim()) }
 
     /**
      * `construir(marcar)`: com [marcar], as séries preenchidas recebem os placeholders nos campos vazios e ficam
      * feitas; [vazio] → sem exercícios; senão só séries feitas e sem exercícios vazios. Normaliza os supersets e
      * define `fim = agora`.
      */
-    fun construir(t: Treino, marcar: Boolean, vazio: Boolean, agora: Long): Treino {
-        var exs = t.exercicios
-        if (marcar) exs = exs.mapIndexed { i, e ->
-            val cols = TiposEx.colunas(analise.ex(e.exId).tipo)
-            val prev = anteriorDoEx(t, i, false)
-            e.copy(series = e.series.mapIndexed { j, s0 ->
-                if (!preenchida(s0)) s0 else {
-                    var s = s0
-                    for (c in cols) if (s.valor(c) == null) placeholder(e, j, c, prev)?.let { s = s.com(c, it) }
-                    s.copy(feito = true)
-                }
-            })
-        }
-        exs = if (vazio) emptyList()
-        else exs.map { e -> e.copy(series = e.series.filter { it.feito == true }) }.filter { it.series.isNotEmpty() }
-        return t.copy(exercicios = Supersets.normalizar(exs, novoSs), fim = agora)
-    }
+    fun construir(t: Treino, marcar: Boolean, vazio: Boolean, agora: Long): Treino =
+        Nativo.op(Op.TREINO_CONSTRUIR, { alca(h); treino(t); sim(marcar); sim(vazio); longo(agora) }) { comIds(novoSs) { treino(t) } }
 
     /**
      * Prepara o diálogo "Terminar treino" a partir do treino em curso e da [escolha] do menu
      * "Não marcaste nenhuma série" (null quando há séries feitas).
      */
-    fun prepararTerminar(t: Treino, escolha: EscolhaTerminar?, agora: Long, rotinas: List<Rotina>): ResumoTerminar {
-        val c = contagem(t)
-        val vazio = escolha == EscolhaTerminar.VAZIO
-        val final = construir(t, escolha == EscolhaTerminar.MARCAR, vazio, agora)
-        val recs = analise.recordes(final)
-        val est = analise.estat(final)
-        val rot = t.rotinaId?.let { id -> rotinas.firstOrNull { it.id == id } }
-        val mudou = rot != null && !vazio && Rotinas.estruturaMudou(rot, final)
-        val checkPreench = if (!vazio && c.nFeitas > 0 && c.nPreench > 0) {
-            if (c.nPreench == 1) "Guardar também a série preenchida que não marcaste"
-            else "Guardar também as ${c.nPreench} séries preenchidas que não marcaste"
-        } else null
-        val aviso = when {
-            vazio -> "O treino fica no histórico com a duração e as notas, sem séries."
-            checkPreench != null -> null
-            c.haNaoFeitas -> "As séries não marcadas não são guardadas."
-            else -> null
+    fun prepararTerminar(t: Treino, escolha: EscolhaTerminar?, agora: Long, rotinas: List<Rotina>): ResumoTerminar = Nativo.op(
+        Op.TREINO_PREPARAR_FIM,
+        {
+            alca(h); treino(t); sim(escolha == EscolhaTerminar.MARCAR); sim(escolha == EscolhaTerminar.VAZIO); longo(agora)
+            lista(rotinas) { rotina(it) }
+        },
+    ) {
+        comIds(novoSs) {
+            ResumoTerminar(treino(t), recordes(), textos(), texto(), real(), int(), textoOu(), textoOu(), talvez { rotinas[int()] })
         }
-        return ResumoTerminar(
-            final = final,
-            recordes = recs,
-            nomesRecordes = analise.nomesRecordes(final, recs),
-            duracao = Datas.fmtDur((final.fim ?: agora) - final.inicio),
-            volume = est.volume,
-            series = est.series,
-            checkPreench = checkPreench,
-            aviso = aviso,
-            rotina = if (mudou) rot else null,
-        )
     }
 
     /**
@@ -591,12 +437,13 @@ class TreinoEmCurso(
      * junta as [notas] (aparadas), calcula `prs` e remove o `alvo` de cada exercício. Gravar o resultado e, se
      * pedido, `Rotinas.atualizada(rotina, final)`.
      */
-    fun finalizar(t: Treino, escolha: EscolhaTerminar?, guardarPreenchidas: Boolean, notas: String, agora: Long): Treino {
-        val f = construir(t, escolha == EscolhaTerminar.MARCAR || guardarPreenchidas, escolha == EscolhaTerminar.VAZIO, agora)
-            .copy(notas = notas.trim())
-        val prs = analise.recordes(f).size
-        return f.copy(prs = prs, exercicios = f.exercicios.map { if (it.alvo == null) it else it.copy(alvo = null) })
-    }
+    fun finalizar(t: Treino, escolha: EscolhaTerminar?, guardarPreenchidas: Boolean, notas: String, agora: Long): Treino = Nativo.op(
+        Op.TREINO_FINALIZAR,
+        {
+            alca(h); treino(t); sim(escolha == EscolhaTerminar.MARCAR || guardarPreenchidas); sim(escolha == EscolhaTerminar.VAZIO)
+            texto(notas); longo(agora)
+        },
+    ) { comIds(novoSs) { treino(t) } }
 
     // ---------- edição de treino passado ----------
 
@@ -604,12 +451,8 @@ class TreinoEmCurso(
      * "Guardar" na edição: só séries feitas, sem exercícios vazios, supersets normalizados e `prs` recalculado.
      * null se não sobra nenhuma série (aviso [SEM_SERIES]).
      */
-    fun guardarEdicao(t: Treino): Treino? {
-        val exs = t.exercicios.map { e -> e.copy(series = e.series.filter { it.feito == true }) }.filter { it.series.isNotEmpty() }
-        if (exs.isEmpty()) return null
-        val f = t.copy(exercicios = Supersets.normalizar(exs, novoSs))
-        return f.copy(prs = analise.recordes(f).size)
-    }
+    fun guardarEdicao(t: Treino): Treino? =
+        Nativo.op(Op.TREINO_GUARDAR_EDICAO, { alca(h); treino(t) }) { comIds(novoSs) { talvez { treino(t) } } }
 
     companion object {
         /** Aviso ao guardar uma edição sem séries feitas. */
@@ -628,35 +471,22 @@ class TreinoEmCurso(
          * `serieAnterior(prev, e, j)`: série equivalente no último treino — aquecimentos com aquecimentos, as
          * restantes pela ordem; séries de trabalho a mais repetem a **última** de trabalho; aquecimento sem par → null.
          */
-        fun serieAnterior(prev: ExTreino?, e: ExTreino, j: Int): Serie? {
-            if (prev == null) return null
-            val eA = e.series.getOrNull(j)?.tipo == TipoSerie.A
-            var ord = 0
-            for (k in 0 until minOf(j, e.series.size)) if ((e.series[k].tipo == TipoSerie.A) == eA) ord++
-            val lista = prev.series.filter { (it.tipo == TipoSerie.A) == eA }
-            return lista.getOrNull(ord) ?: if (eA) null else lista.lastOrNull()
-        }
+        fun serieAnterior(prev: ExTreino?, e: ExTreino, j: Int): Serie? =
+            if (prev == null || j < 0) null
+            else Nativo.op(Op.TREINO_SERIE_ANTERIOR, { exTreino(prev); exTreino(e); int(j) }) { intOu() }?.let { prev.series[it] }
 
         /** Série "preenchida": não feita e com algum valor em kg/reps/seg/km/min. */
         fun preenchida(s: Serie): Boolean = s.feito != true && TiposEx.TODOS_CAMPOS.any { s.valor(it) != null }
 
         /** Séries de aquecimento para uma carga de trabalho [base] (kg), sem verificar o mínimo de 20 kg. */
-        fun series(base: Double): List<Serie> {
-            val passo = if (base >= 40) 2.5 else 1.0
-            fun arr(v: Double) = max(passo, Num.arredondar(v / passo) * passo)
-            return listOf(0.5 to 8, 0.7 to 5, 0.85 to 3).map { (f, r) ->
-                Serie(tipo = TipoSerie.A, feito = false, kg = arr(base * f), reps = r.toDouble())
-            }
-        }
+        fun series(base: Double): List<Serie> = Nativo.op(Op.TREINO_SERIES_AQUECIMENTO, { real(base) }) { series() }
 
         /** `"Aquecimento sugerido: {kg} kg × 8 · {kg} kg × 5 · {kg} kg × 3"`. */
         fun textoAquecimento(series: List<Serie>): String =
-            "Aquecimento sugerido: " + series.joinToString(" · ") { "${Num.fmtKg(it.kg)} kg × ${Num.js(it.reps)}" }
+            Nativo.op(Op.TREINO_TEXTO_AQUECIMENTO, { series(series) }) { texto() }
 
         /** Ao entrar em "Editar" um treino passado: as séries sem `feito` ficam feitas. */
-        fun prepararEdicao(t: Treino): Treino = t.copy(exercicios = t.exercicios.map { e ->
-            if (e.series.none { it.feito == null }) e else e.copy(series = e.series.map { if (it.feito == null) it.copy(feito = true) else it })
-        })
+        fun prepararEdicao(t: Treino): Treino = Nativo.op(Op.TREINO_PREPARAR_EDICAO, { treino(t) }) { treino(t) }
 
         /** Muda o início mantendo a duração (o fim acompanha). */
         fun mudarInicio(t: Treino, inicio: Long): Treino {
@@ -665,10 +495,8 @@ class TreinoEmCurso(
         }
 
         /** "Duração (min)": `fim = inicio + min × 60 000`; texto inválido → sem mudança. */
-        fun mudarDuracao(t: Treino, texto: String?): Treino {
-            val m = Num.ler(texto) ?: return t
-            return t.copy(fim = t.inicio + Num.arredondarInt(m * 60000))
-        }
+        fun mudarDuracao(t: Treino, texto: String?): Treino =
+            Nativo.op(Op.TREINO_MUDAR_DURACAO, { treino(t); texto(texto.orEmpty()) }) { treino(t) }
 
         /** Duração em minutos arredondados (valor do campo "Duração (min)"). */
         fun duracaoMin(t: Treino): Long = Num.arredondarInt(((t.fim ?: t.inicio) - t.inicio) / 60000.0)
