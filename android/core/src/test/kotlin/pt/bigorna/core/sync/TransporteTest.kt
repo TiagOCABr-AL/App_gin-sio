@@ -52,10 +52,21 @@ class ServidoresTest {
         assertEquals("http://localhost:8080", Servidores.normalizar("localhost:8080"))
         assertEquals("https://x.ts.net/base", Servidores.normalizar("HTTPS://x.ts.net/base//"))
         assertEquals("http://100.101.102.103", Servidores.normalizar("http://100.101.102.103"))
+        assertEquals("http://100.86.103.70", Servidores.normalizar(" 100.86.103.70 "))
+        assertEquals("http://bxtjservidor", Servidores.normalizar("bxtjservidor/"))
         assertEquals("", Servidores.normalizar("   "))
         assertTrue(Servidores.valido("https://x.ts.net"))
         assertTrue(!Servidores.valido("https://"))
         assertTrue(!Servidores.valido("ftp://x"))
+    }
+
+    @Test
+    fun corrigirIpComHttps() {
+        assertEquals("http://100.86.103.70", Servidores.corrigirIpComHttps("https://100.86.103.70"))
+        assertEquals("http://192.168.1.122:8080", Servidores.corrigirIpComHttps("https://192.168.1.122:8080"))
+        assertEquals("http://192.168.1.122", Servidores.corrigirIpComHttps("http://192.168.1.122"))
+        assertEquals("https://x.ts.net", Servidores.corrigirIpComHttps("https://x.ts.net"))
+        assertEquals("", Servidores.corrigirIpComHttps(""))
     }
 
     @Test

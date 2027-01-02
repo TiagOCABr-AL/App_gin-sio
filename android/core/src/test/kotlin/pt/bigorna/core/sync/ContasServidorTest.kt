@@ -63,6 +63,19 @@ class ContasServidorTest {
     }
 
     @Test
+    fun enderecoGuardadoPelaVersao10PassaAHttp() = testeSync {
+        // A 1.0 guardava "https://" nos IPs; sem sessão iniciada corrige-se ao abrir.
+        val (semSessao, _) = contas(ServidorFalso(), SessaoMemoria(DadosSessao("https://100.86.103.70")))
+        val (comSessao, _) = contas(
+            ServidorFalso().also { it.offline = true },
+            SessaoMemoria(DadosSessao("https://100.86.103.70", "tok9", ContaGuardada("3", "rui"), "3")),
+        )
+        advanceUntilIdle()
+        assertEquals("http://100.86.103.70", semSessao.servidor.value)
+        assertEquals("https://100.86.103.70", comSessao.servidor.value)
+    }
+
+    @Test
     fun abreSemRedeComASessaoGuardada() = testeSync {
         val srv = ServidorFalso()
         srv.offline = true

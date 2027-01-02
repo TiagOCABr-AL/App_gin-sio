@@ -247,8 +247,9 @@ object Servidores {
     /**
      * Normaliza o endereço escrito pelo utilizador:
      * - tira espaços e as barras finais;
-     * - sem esquema, junta `https://` — exceto para endereços IP e `localhost`, que levam `http://` (o
-     *   `server.py` na rede de casa não tem HTTPS; o HTTPS vem do `tailscale serve`, que usa nomes `*.ts.net`);
+     * - sem esquema, junta `https://` — exceto para endereços IP e nomes sem pontos (`localhost`, nome curto do
+     *   Tailscale), que levam `http://` (o `server.py` não tem HTTPS; o HTTPS vem do `tailscale serve`, cujo
+     *   certificado só vale para o nome completo `*.ts.net`);
      * - o esquema fica em minúsculas. Vazio continua vazio.
      *
      * Ex.: "bxtjservidor.tail1234.ts.net/" → "https://bxtjservidor.tail1234.ts.net";
@@ -260,12 +261,22 @@ object Servidores {
         val m = ESQUEMA.find(u)
         u = if (m == null) {
             val anfitriao = u.substringBefore('/').substringBefore(':')
-            val local = IPV4.matches(anfitriao) || anfitriao.equals("localhost", ignoreCase = true) || u.startsWith("[")
+            val local = IPV4.matches(anfitriao) || !anfitriao.contains('.') || u.startsWith("[")
             (if (local) "http://" else "https://") + u
         } else {
             m.value.lowercase() + u.substring(m.value.length)
         }
         return u.trimEnd('/')
+    }
+
+    /**
+     * A versão 1.0 juntava `https://` também aos IPs e guardava o endereço assim; o servidor não tem HTTPS por IP.
+     * Devolve esses endereços com `http://`; os outros ficam iguais.
+     */
+    fun corrigirIpComHttps(url: String): String {
+        val resto = url.removePrefix("https://")
+        if (resto == url || !IPV4.matches(resto.substringBefore('/').substringBefore(':'))) return url
+        return "http://$resto"
     }
 
     /**

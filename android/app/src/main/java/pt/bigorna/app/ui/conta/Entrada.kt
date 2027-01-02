@@ -58,16 +58,10 @@ import pt.bigorna.app.ui.nav.Rota
 import pt.bigorna.app.ui.tema.Bigorna
 import pt.bigorna.app.ui.tema.fundoBigorna
 import pt.bigorna.core.dados.EstadoRegistos
+import pt.bigorna.core.sync.Servidores
 
 private val NOME_VALIDO = Regex("^[a-z0-9._-]{3,30}$")
 private val URL_PLAUSIVEL = Regex("^https?://[^\\s/]+.*$", RegexOption.IGNORE_CASE)
-
-/** Normaliza o endereço escrito: sem espaços, sem "/" no fim, com "https://" se não tiver esquema. */
-internal fun normalizarServidor(t: String): String {
-    val s = t.trim().trimEnd('/')
-    if (s.isEmpty()) return s
-    return if (s.startsWith("http://", true) || s.startsWith("https://", true)) s else "https://$s"
-}
 
 /**
  * Ecrã "Entrar / Criar conta" (spec 03 §11.5, maquetas `entrar-sem-separador` e `contas-criar`), com o campo
@@ -91,7 +85,7 @@ fun EcraEntrada(vm: AppViewModel) {
     var registos by remember { mutableStateOf<EstadoRegistos?>(null) }
 
     // Estado dos registos (primeira conta? registos abertos?) do servidor indicado; espera que se pare de escrever.
-    val alvo = normalizarServidor(servidor)
+    val alvo = Servidores.normalizar(servidor)
     LaunchedEffect(alvo) {
         if (!URL_PLAUSIVEL.matches(alvo)) return@LaunchedEffect
         if (alvo != servidorAtual) {
@@ -115,7 +109,7 @@ fun EcraEntrada(vm: AppViewModel) {
         erro = null
         contas.esquecerAviso()
         val n = nome.trim().lowercase()
-        val url = normalizarServidor(servidor)
+        val url = Servidores.normalizar(servidor)
         when {
             !URL_PLAUSIVEL.matches(url) -> { erro = "Escreve o endereço do servidor."; return }
             n.isEmpty() || senha.isEmpty() -> { erro = "Preenche o nome de utilizador e a palavra-passe."; return }
