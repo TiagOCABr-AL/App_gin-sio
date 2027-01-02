@@ -5,7 +5,7 @@ import threading
 import time
 import unittest
 
-from base import SENHA, ServidorTeste, server
+from base import SENHA, ServidorTeste
 
 T0 = 1_765_794_200_000  # ms
 
@@ -184,7 +184,7 @@ class TestSync(ServidorTeste):
                    f"Content-Type: application/json\r\nContent-Length: {26 * 1024 * 1024}\r\n\r\n").encode())
         resposta = s.makefile("rb").read().decode()
         s.close()
-        self.assertTrue(resposta.startswith("HTTP/1.0 413"), resposta[:40])
+        self.assertTrue(resposta.split(" ", 1)[1].startswith("413"), resposta[:40])
         self.assertIn('"Pedido demasiado grande"', resposta)
 
     def test_desde_maior_que_o_servidor(self):
@@ -306,14 +306,14 @@ class TestAppWeb(ServidorTeste):
         self.assertEqual((st, j), (400, {"erro": "Ficheiro de cópia inválido"}))
 
     def test_apagar_conta(self):
-        if server.num_contas() == 0:
+        if self.cliente().pedido("GET", "/api/registo")[1]["primeira"]:
             self.conta_android("dono")  # a primeira conta é a principal e não pode ser apagada
         a = self.conta_android("olga")
         a.sync(0, [doc("estado", "ativo", T0, id="w"), doc("rotinas", "r", T0, n=1)])
         uid = a.pedido("GET", "/api/conta")[1]["id"]
         st, j, _ = a.pedido("POST", "/api/apagar-conta", {"senha": SENHA})
         self.assertEqual((st, j), (200, {"ok": True}))
-        con = server.ligar()
+        con = self.bd()
         for t in ("estados", "rotinas", "seqs"):
             self.assertEqual(con.execute(f"SELECT COUNT(*) FROM {t} WHERE uid=?", (uid,)).fetchone()[0], 0, t)
         con.close()

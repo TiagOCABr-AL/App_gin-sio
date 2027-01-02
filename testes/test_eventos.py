@@ -3,7 +3,7 @@ import threading
 import time
 import unittest
 
-from base import SENHA, Eventos, ServidorTeste, server
+from base import RUST, SENHA, Eventos, ServidorTeste, server
 
 T0 = 1_765_794_200_000
 
@@ -16,10 +16,10 @@ class TestEventos(ServidorTeste):
     def esperar_abertas(self, uid, n, segundos=3.0):
         fim = time.monotonic() + segundos
         while time.monotonic() < fim:
-            if server.canal.abertas(uid) == n:
+            if self.abertas(uid) == n:
                 return True
             time.sleep(0.05)
-        return server.canal.abertas(uid) == n
+        return self.abertas(uid) == n
 
     def uid(self, cli):
         return cli.pedido("GET", "/api/conta")[1]["id"]
@@ -30,7 +30,7 @@ class TestEventos(ServidorTeste):
         a.sync(0, [mud("r1")])
         ev = Eventos(self.porta, a.token)
         try:
-            self.assertTrue(ev.estado.startswith("HTTP/1.0 200"), ev.estado)
+            self.assertTrue(ev.estado.split(" ", 1)[1].startswith("200"), ev.estado)
             self.assertEqual(ev.cabecalhos["content-type"], "text/event-stream")
             self.assertEqual(ev.cabecalhos["cache-control"], "no-store")
             self.assertEqual(ev.cabecalhos["x-accel-buffering"], "no")
@@ -76,12 +76,13 @@ class TestEventos(ServidorTeste):
         self.assertTrue(self.esperar_abertas(uid, 3))
         for ev in evs:
             ev.fechar()
-        self.assertTrue(self.esperar_abertas(uid, 0, 3.0), server.canal.abertas(uid))
+        self.assertTrue(self.esperar_abertas(uid, 0, 3.0), self.abertas(uid))
         # as threads do servidor terminam (sem fugas)
         fim = time.monotonic() + 3
-        while threading.active_count() > antes and time.monotonic() < fim:
+        while not RUST and threading.active_count() > antes and time.monotonic() < fim:
             time.sleep(0.05)
-        self.assertLessEqual(threading.active_count(), antes)
+        if not RUST:
+            self.assertLessEqual(threading.active_count(), antes)
 
     def test_sair_fecha_o_canal(self):
         a = self.conta_android("wilson")
@@ -116,7 +117,7 @@ class TestEventos(ServidorTeste):
             self.assertTrue(self.esperar_abertas(uid, server.MAX_EVENTOS_CONTA))
             nova = Eventos(self.porta, a.token)
             evs.append(nova)
-            self.assertTrue(nova.estado.startswith("HTTP/1.0 200"))
+            self.assertTrue(nova.estado.split(" ", 1)[1].startswith("200"))
             # a mais antiga dá lugar à nova
             self.assertTrue(evs[0].fechado.wait(3.0))
             self.assertTrue(self.esperar_abertas(uid, server.MAX_EVENTOS_CONTA))
@@ -140,9 +141,12 @@ class TestDesligar(ServidorTeste):
         evs = [Eventos(self.porta, a.token) for _ in range(3)]
         self.assertTrue(evs[0].esperar(lambda: len(evs[0].seqs()) == 1, 2))
         t = time.monotonic()
-        server.canal.fechar()
-        self.srv.shutdown()
-        self.srv.server_close()
+        if RUST:
+            self.assertEqual(self.srv.terminar(), 0)
+        else:
+            server.canal.fechar()
+            self.srv.shutdown()
+            self.srv.server_close()
         self.assertLess(time.monotonic() - t, 3)
         for ev in evs:
             self.assertTrue(ev.fechado.wait(3))

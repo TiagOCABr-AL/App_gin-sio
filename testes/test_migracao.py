@@ -5,7 +5,7 @@ import sqlite3
 import time
 import unittest
 
-from base import SENHA, ServidorTeste, server, copia, usar_pasta
+from base import SENHA, ServidorTeste, server, copia, preparar, usar_pasta
 import tempfile
 from pathlib import Path
 
@@ -64,9 +64,8 @@ def bd_antes_da_sincronizacao(pasta):
 class TestAntesDasContas(unittest.TestCase):
     def test_migra_e_e_idempotente(self):
         pasta = Path(tempfile.mkdtemp(prefix="pre-contas-", dir=os.environ["TREINOS_DADOS"]))
-        usar_pasta(pasta)
         bd_antes_das_contas(pasta)
-        server.preparar()
+        preparar(pasta)
         copias = list(pasta.glob("treinos-antes-das-contas-*.db"))
         self.assertEqual(len(copias), 1)
         # a cópia está intacta (esquema antigo)
@@ -96,7 +95,7 @@ class TestAntesDasContas(unittest.TestCase):
         antes = con.execute("SELECT * FROM rotinas").fetchall()
         con.close()
         # segunda vez: nada muda e não há cópia nova
-        server.preparar()
+        preparar(pasta)
         self.assertEqual(len(list(pasta.glob("treinos-antes-*.db"))), 1)
         con = sqlite3.connect(pasta / "treinos.db")
         self.assertEqual(con.execute("SELECT * FROM rotinas").fetchall(), antes)

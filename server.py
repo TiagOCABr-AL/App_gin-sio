@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Servidor da aplicação BIGorna.
+"""Servidor da aplicação BIGorna: arranque e servidor de reserva.
+
+O servidor do dia a dia está em Rust (código em rust/servidor, executável em bin/). Este ficheiro é o que o
+systemd arranca: confirma que o executável funciona e consegue ler a base de dados, e passa-lhe o serviço. Se algo
+falhar, continua ele próprio a servir a aplicação, com os mesmos dados (ver escolher_servidor).
 
 Só usa a biblioteca padrão do Python: não há nada para instalar.
 Guarda tudo numa base de dados SQLite dentro da pasta de dados.
@@ -17,6 +21,7 @@ Variáveis de ambiente:
   TREINOS_PORTA   porta onde escuta (por omissão 8080)
   TREINOS_DADOS   pasta da base de dados (por omissão ./dados)
   TREINOS_PING    segundos entre pings no canal de eventos (por omissão 25)
+  TREINOS_SERVIDOR  "python" = usar sempre este servidor em vez do servidor em Rust
 """
 import contextlib
 import hashlib
@@ -29,6 +34,7 @@ import secrets
 import select
 import socket
 import sqlite3
+import subprocess
 import sys
 import threading
 import time
@@ -1053,7 +1059,44 @@ class Servidor(ThreadingHTTPServer):
     block_on_close = False
 
 
+# ---------- arranque ----------
+BINARIO = AQUI / "bin" / "bigorna-servidor"
+MAX_ARRANQUES, JANELA_ARRANQUES = 3, 120  # 3 arranques falhados em 2 minutos: fica o servidor de reserva
+
+
+def escolher_servidor():
+    """Passa o serviço para o servidor em Rust (o processo é substituído: esta função só regressa se não o puder usar).
+
+    O servidor em Rust apaga `arranques-rust.json` ao fim de 20 s a funcionar. Se o ficheiro acumular 3 arranques em
+    2 minutos é porque está a cair, e este servidor fica no lugar dele até ao próximo reinício.
+    """
+    if os.environ.get("TREINOS_SERVIDOR", "").strip().lower() == "python":
+        return "escolhido nas opções"
+    if not os.access(BINARIO, os.X_OK):
+        return f"falta {BINARIO}"
+    marca = DADOS / "arranques-rust.json"
+    agora = time.time()
+    try:
+        anteriores = [t for t in json.loads(marca.read_text()) if 0 <= agora - t < JANELA_ARRANQUES]
+    except (OSError, ValueError, TypeError):
+        anteriores = []
+    if len(anteriores) >= MAX_ARRANQUES:
+        return f"o servidor em Rust caiu {len(anteriores)} vezes seguidas"
+    ambiente = {**os.environ, "TREINOS_DADOS": str(DADOS), "TREINOS_PORTA": str(PORTA), "TREINOS_SITE": str(ESTATICOS)}
+    try:
+        r = subprocess.run([str(BINARIO), "--verificar"], env=ambiente, capture_output=True, text=True, timeout=60)
+        if r.returncode != 0:
+            return f"a verificação do servidor em Rust falhou ({r.returncode}): {r.stderr.strip()[-300:]}"
+        marca.write_text(json.dumps([*anteriores, agora]))
+        sys.stdout.flush()
+        os.execve(BINARIO, [str(BINARIO)], ambiente)
+    except (OSError, subprocess.SubprocessError) as e:
+        return f"não consegui arrancar o servidor em Rust: {e}"
+
+
 def main():
+    motivo = escolher_servidor()
+    print(f"A usar o servidor de reserva, em Python: {motivo}", flush=True)
     preparar()
     servidor = Servidor(("0.0.0.0", PORTA), Pedido)
     n = num_contas()
