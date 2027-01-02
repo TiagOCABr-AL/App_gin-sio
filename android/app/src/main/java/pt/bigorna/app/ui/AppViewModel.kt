@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -181,26 +182,33 @@ class AppViewModel(app: Application, private val salvo: SavedStateHandle) : Andr
     init {
         viewModelScope.launch { repositorio.erros.collect { avisos.mostrar(it) } }
         viewModelScope.launch { contentor.descanso.terminou.collect { avisos.mostrar("Descanso terminado") } }
-        // Ao entrar numa conta (depois de "sem sessão"), recomeça a navegação no Treino — ou na rota pedida com
+        // Ao entrar numa conta (depois de "sem sessão"), recomeça a navegação em Rotinas — ou na rota pedida com
         // [abrirAoEntrar] (ex.: Bem-vindo depois de criar a conta).
         viewModelScope.launch {
             var antes: Sessao? = null
             sessao.collect { s ->
                 if (s is Sessao.Ativa && antes is Sessao.SemSessao) {
-                    val alvo = rotaAoEntrar ?: Rota.Treino
+                    val alvo = rotaAoEntrar ?: Rota.Rotinas
                     rotaAoEntrar = null
                     nav.reiniciar(alvo)
                 }
                 antes = s
             }
         }
+        // App aberta de novo com um treino em curso: volta a ele (uma pilha guardada já diz onde a pessoa estava).
+        if (salvo.get<List<String>>(CHAVE_PILHA) == null) {
+            viewModelScope.launch {
+                val e = estado.first { it.carregado }
+                if (e.ativo != null && nav.pilha == Navegacao.ARRANQUE) nav.abrir(Rota.Treino)
+            }
+        }
     }
 
-    /** Rota a abrir quando a próxima sessão começar (null = Treino). Ver [abrirAoEntrar]. */
+    /** Rota a abrir quando a próxima sessão começar (null = Rotinas). Ver [abrirAoEntrar]. */
     private var rotaAoEntrar: Rota? = null
 
     /**
-     * Pede que a navegação recomece em [rota] (em vez do Treino) quando a sessão que está a ser iniciada ficar
+     * Pede que a navegação recomece em [rota] (em vez de Rotinas) quando a sessão que está a ser iniciada ficar
      * ativa. Chamar ANTES de `entrar`/`registar`; se a operação falhar, chamar com null.
      */
     fun abrirAoEntrar(rota: Rota?) {
@@ -219,21 +227,6 @@ class AppViewModel(app: Application, private val salvo: SavedStateHandle) : Andr
     /** Esconde o banner de recorde [id] (se ainda for o atual). */
     fun fecharRecorde(id: Long) {
         if (_recorde.value?.id == id) _recorde.value = null
-    }
-
-    private val _ordenarRotinas = MutableStateFlow(false)
-    /** Pedido (uma vez) para o ecrã Rotinas abrir no modo ordenar ("Mudar a ordem" no ecrã Treinar). */
-    val ordenarRotinas: StateFlow<Boolean> = _ordenarRotinas.asStateFlow()
-
-    /** "Mudar a ordem" fora do separador Rotinas: vai para Rotinas já no modo ordenar (spec 02 §6.2). */
-    fun abrirOrdenarRotinas() {
-        _ordenarRotinas.value = true
-        nav.irPara(pt.bigorna.app.ui.nav.Separador.Rotinas)
-    }
-
-    /** O ecrã Rotinas já tratou o pedido de [ordenarRotinas]. */
-    fun esquecerOrdenarRotinas() {
-        _ordenarRotinas.value = false
     }
 
     /** O ecrã Treino indica se está a editar um treino passado (true) ou não (false). */

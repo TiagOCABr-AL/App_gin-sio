@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -13,9 +14,16 @@ import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.vectorResource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import pt.bigorna.app.R
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 /*
@@ -111,7 +119,31 @@ fun Modifier.grao(): Modifier {
     return this.drawBehind { pincel?.let { drawRect(it) } }
 }
 
-/** Fundo do ecrã: cor [cor] (por defeito `bg` do tema) + grão. Usar na raiz, numa camada que não faz scroll. */
+/** Quanto se veem os veios (igual à web). */
+private const val OPACIDADE_VEIOS = 0.55f
+
+/**
+ * Veios de ouro (`drawable/veios.xml`, feito por `ferramentas/ouro.py`): sempre dourados, seja qual for a cor de
+ * destaque. Enchem o ecrã sem deformar, como o `cover` do CSS.
+ */
+@Composable
+private fun Modifier.veios(): Modifier {
+    val pintor = rememberVectorPainter(ImageVector.vectorResource(R.drawable.veios))
+    // Medidos pela janela e não por quem os desenha: assim os ecrãs de detalhe (que acabam na barra de navegação)
+    // ficam com os veios no mesmo sítio, e eles não mexem quando abre o teclado.
+    val janela = LocalWindowInfo.current.containerSize
+    return this.clipToBounds().drawBehind {
+        val largura = if (janela.width > 0) janela.width.toFloat() else size.width
+        val altura = if (janela.height > 0) janela.height.toFloat() else size.height
+        val escala = max(largura / pintor.intrinsicSize.width, altura / pintor.intrinsicSize.height)
+        val medida = pintor.intrinsicSize * escala
+        translate((largura - medida.width) / 2, (altura - medida.height) / 2) {
+            with(pintor) { draw(medida, alpha = OPACIDADE_VEIOS) }
+        }
+    }
+}
+
+/** Fundo do ecrã: cor [cor] (por defeito `bg` do tema) + grão + veios. Usar na raiz, numa camada que não faz scroll. */
 @Composable
 fun Modifier.fundoBigorna(cor: Color = LocalCoresBigorna.current.bg): Modifier =
-    this.drawBehind { drawRect(cor) }.grao()
+    this.drawBehind { drawRect(cor) }.grao().veios()

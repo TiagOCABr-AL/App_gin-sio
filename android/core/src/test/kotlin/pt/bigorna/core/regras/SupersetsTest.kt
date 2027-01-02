@@ -3,6 +3,7 @@ package pt.bigorna.core.regras
 import org.junit.jupiter.api.Test
 import pt.bigorna.core.modelo.ExRotina
 import pt.bigorna.core.modelo.ExTreino
+import pt.bigorna.core.modelo.Serie
 import pt.bigorna.core.regras.Fx.contador
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -88,5 +89,26 @@ class SupersetsTest {
         assertEquals(mapOf("s2" to 'A'), Supersets.letras(x))
         assertEquals(listOf(null, null, null), Supersets.tirar(x, 2, contador()).map { it.ss })
         assertEquals(listOf(null, null), Supersets.normalizar(listOf(ExRotina("a", ss = "z"), ExRotina("b")), contador()).map { it.ss })
+    }
+
+    /** [feitas] de [total] séries feitas. */
+    private fun ex(ss: String?, feitas: Int, total: Int) =
+        ExTreino(exId = "e", ss = ss, series = List(total) { Serie(feito = it < feitas) })
+
+    @Test
+    fun `exercicio atual e o primeiro com series por fazer`() {
+        assertEquals(0, Supersets.exAtual(listOf(ex(null, 1, 3), ex(null, 0, 3))))
+        assertEquals(1, Supersets.exAtual(listOf(ex(null, 3, 3), ex(null, 0, 3))))
+        assertEquals(-1, Supersets.exAtual(listOf(ex(null, 3, 3), ex(null, 2, 2))))
+        assertEquals(-1, Supersets.exAtual(emptyList()))
+        assertEquals(1, Supersets.exAtual(listOf(ex(null, 0, 0), ex(null, 0, 1))))
+    }
+
+    @Test
+    fun `num superset o atual e o que tem menos series feitas`() {
+        assertEquals(1, Supersets.exAtual(listOf(ex("p", 1, 3), ex("p", 0, 3), ex(null, 0, 3))))
+        assertEquals(0, Supersets.exAtual(listOf(ex("p", 1, 3), ex("p", 1, 3))))
+        assertEquals(0, Supersets.exAtual(listOf(ex("p", 2, 3), ex("p", 1, 1))))
+        assertEquals(0, Supersets.exAtual(listOf(ex("p", 2, 3), ex("q", 0, 3))))
     }
 }

@@ -24,8 +24,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import pt.bigorna.app.ui.AppViewModel
 import pt.bigorna.app.ui.Derivados
+import pt.bigorna.app.ui.comp.Moldura
 import pt.bigorna.app.ui.nav.Rota
-import pt.bigorna.app.ui.nav.Separador
 import pt.bigorna.core.biblioteca.TiposEx
 import pt.bigorna.core.dados.Sessao
 import pt.bigorna.core.modelo.CampoSerie
@@ -56,9 +56,8 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Cabeçalho de um exercício do treino (tudo o que o cartão mostra antes da tabela de séries).
  *
- * @property ss índice da letra do superset (0 = A) ou null; a cor é `Bigorna.cores.superset(ss)`.
- * @property ligadoAnterior o exercício anterior está no mesmo superset (separador tracejado, sem margem).
- * @property ligadoSeguinte está em superset com o seguinte ("Sem descanso…", sem margem em baixo).
+ * @property moldura contorno da caixa: superset (e vizinhos dele) e se é o exercício em que a pessoa vai.
+ * @property feitas séries feitas, de [total]; [completo] = todas (nunca numa edição).
  */
 @Immutable
 data class UiEx(
@@ -66,9 +65,10 @@ data class UiEx(
     val exId: String,
     val nome: String,
     val tipo: TipoEx,
-    val ss: Int?,
-    val ligadoAnterior: Boolean,
-    val ligadoSeguinte: Boolean,
+    val moldura: Moldura,
+    val feitas: Int,
+    val total: Int,
+    val completo: Boolean,
     val temSeguinte: Boolean,
     val meta: String,
     val descanso: Int,
@@ -84,7 +84,8 @@ data class UiEx(
 data class UiLinha(
     val i: Int,
     val j: Int,
-    val ss: Int?,
+    val moldura: Moldura,
+    val ultima: Boolean,
     val tipo: TipoEx,
     val colunas: List<CampoSerie>,
     val cabecalhos: List<String>,
@@ -106,7 +107,7 @@ sealed interface ItemTreino {
         override val chave: String get() = "s-${l.i}-${l.j}"
     }
 
-    data class Pe(val i: Int, val ss: Int?, val ligadoSeguinte: Boolean) : ItemTreino {
+    data class Pe(val i: Int, val moldura: Moldura) : ItemTreino {
         override val chave: String get() = "pe-$i"
     }
 }
@@ -204,10 +205,10 @@ class TreinoViewModel private constructor(val vm: AppViewModel) {
                 if (s !is Sessao.Ativa && edicao != null) terminarEdicao()
             }
         }
-        // "Sair do separador Treino descarta a edição."
+        // Sair do ecrã do treino (ir a um exercício e voltar não conta) descarta a edição.
         escopo.launch {
-            snapshotFlow { vm.nav.secaoPrincipal }.collect { s ->
-                if (s != Separador.Treino && edicao != null) terminarEdicao()
+            snapshotFlow { Rota.Treino in vm.nav.pilha }.collect { aberto ->
+                if (!aberto && edicao != null) terminarEdicao()
             }
         }
     }
@@ -224,6 +225,7 @@ class TreinoViewModel private constructor(val vm: AppViewModel) {
         val ligSeg: Boolean,
         val temSeg: Boolean,
         val letra: Char?,
+        val atual: Boolean,
         val notaFixa: String?,
         val edicao: Boolean,
         val idTreino: String,
@@ -239,6 +241,7 @@ class TreinoViewModel private constructor(val vm: AppViewModel) {
         val lista = t.exercicios
         val recordes = d.analise.recordes(t)
         val letras = Supersets.letras(lista)
+        val exAtual = if (edicao) -1 else Supersets.exAtual(lista)
         val itens = ArrayList<ItemTreino>(lista.sumOf { it.series.size + 2 })
         for (i in lista.indices) {
             val e = lista[i]
@@ -246,7 +249,7 @@ class TreinoViewModel private constructor(val vm: AppViewModel) {
             val ligAnt = i > 0 && Supersets.ligadoAoSeguinte(lista, i - 1)
             val letra = e.ss?.takeIf { it.isNotEmpty() }?.let { letras[it] }
             val chave = ChaveEx(
-                e, i + 1, recordes[i], ligAnt, ligSeg, i < lista.lastIndex, letra,
+                e, i + 1, recordes[i], ligAnt, ligSeg, i < lista.lastIndex, letra, i == exAtual,
                 d.estado.notasEx[e.exId]?.takeIf { it.isNotBlank() }, edicao, t.id, t.inicio,
             )
             val antes = memo[i]
@@ -268,15 +271,17 @@ class TreinoViewModel private constructor(val vm: AppViewModel) {
         val x = r.analise.ex(e.exId)
         val cols = TiposEx.colunas(x.tipo)
         val cabs = cols.map { TiposEx.cabecalho(x.tipo, it) }
-        val ss = k.letra?.let { it - 'A' }
+        val moldura = Moldura(k.letra?.let { it - 'A' }, k.ligAnt, k.ligSeg, k.atual)
+        val feitas = e.series.count { it.feito == true }
         val ex = UiEx(
             i = i,
             exId = e.exId,
             nome = x.nome,
             tipo = x.tipo,
-            ss = ss,
-            ligadoAnterior = k.ligAnt,
-            ligadoSeguinte = k.ligSeg,
+            moldura = moldura,
+            feitas = feitas,
+            total = e.series.size,
+            completo = !k.edicao && feitas > 0 && feitas == e.series.size,
             temSeguinte = k.temSeg,
             meta = r.metaExercicio(t, i),
             descanso = e.descanso ?: 0,
@@ -289,8 +294,8 @@ class TreinoViewModel private constructor(val vm: AppViewModel) {
         val linhas = r.linhas(t, i, recordes, k.edicao)
         val out = ArrayList<ItemTreino>(linhas.size + 2)
         out += ItemTreino.Cabeca(ex)
-        linhas.forEachIndexed { j, l -> out += ItemTreino.Linha(UiLinha(i, j, ss, x.tipo, cols, cabs, l)) }
-        out += ItemTreino.Pe(i, ss, k.ligSeg)
+        linhas.forEachIndexed { j, l -> out += ItemTreino.Linha(UiLinha(i, j, moldura, j == linhas.lastIndex, x.tipo, cols, cabs, l)) }
+        out += ItemTreino.Pe(i, moldura)
         return out
     }
 
@@ -447,7 +452,9 @@ class TreinoViewModel private constructor(val vm: AppViewModel) {
         textos.clear()
         vm.terminarAtivo(final, rotina)
         vm.aviso(TreinoEmCurso.avisoGuardado(final.prs))
-        vm.nav.abrir(Rota.TreinoDetalhe(final.id))
+        // O detalhe fica no lugar do treino: voltar não pode dar num ecrã sem treino.
+        vm.nav.abrir(Rota.Treino)
+        vm.nav.substituir(Rota.TreinoDetalhe(final.id))
     }
 
     // --------------------------------------------------------------------------------------------------------
@@ -503,9 +510,11 @@ class TreinoViewModel private constructor(val vm: AppViewModel) {
         vm.definirEdicaoPassada(false)
     }
 
+    /** Sai da edição para o detalhe do treino: o que já estava por baixo ou, se não houver, um novo. */
     private fun voltarAoDetalhe(id: String) {
-        vm.nav.irPara(Separador.Historico)
-        vm.nav.abrir(Rota.TreinoDetalhe(id))
+        val detalhe = Rota.TreinoDetalhe(id)
+        while (vm.nav.atual != Rota.Treino && vm.nav.voltar()) Unit
+        if (vm.nav.pilha.getOrNull(vm.nav.pilha.size - 2) == detalhe) vm.nav.voltar() else vm.nav.substituir(detalhe)
     }
 
     companion object {
@@ -523,9 +532,9 @@ class TreinoViewModel private constructor(val vm: AppViewModel) {
 // ------------------------------------------------------------------------------------------------------------
 
 /**
- * Abre o ecrã Treino em modo de edição do treino passado [treinoId] (botão "Editar" do detalhe do histórico).
- * "Guardar"/"Cancelar" voltam ao detalhe desse treino; sair do separador Treino descarta a edição.
+ * Abre o ecrã do treino em modo de edição do treino passado [treinoId] (botão "Editar" do detalhe).
+ * "Guardar"/"Cancelar" voltam ao detalhe desse treino; sair do ecrã descarta a edição.
  */
 fun editarTreinoPassado(vm: AppViewModel, treinoId: String) {
-    if (TreinoViewModel.de(vm).editar(treinoId)) vm.nav.irPara(Separador.Treino)
+    if (TreinoViewModel.de(vm).editar(treinoId)) vm.nav.abrir(Rota.Treino)
 }

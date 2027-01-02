@@ -70,11 +70,14 @@ class ArgsEcra(val vm: AppViewModel, val margens: PaddingValues) {
 @Immutable
 class EcrasBigorna(
     val entrada: @Composable (vm: AppViewModel) -> Unit = { EcraEntradaProvisorio() },
-    val treino: @Composable (args: ArgsEcra) -> Unit = { EcraProvisorio("Treino", it, principal = true) },
+    val treinos: @Composable (args: ArgsEcra) -> Unit = { EcraProvisorio("Treinos", it, principal = true) },
     val rotinas: @Composable (args: ArgsEcra) -> Unit = { EcraProvisorio("Rotinas", it, principal = true) },
     val historico: @Composable (args: ArgsEcra) -> Unit = { EcraProvisorio("Histórico", it, principal = true) },
     val progresso: @Composable (args: ArgsEcra) -> Unit = { EcraProvisorio("Progresso", it, principal = true) },
     val exercicios: @Composable (args: ArgsEcra) -> Unit = { EcraProvisorio("Exercícios", it, principal = true) },
+    /** Treino em curso ou edição de um treino passado. */
+    val treino: @Composable (args: ArgsEcra) -> Unit = { EcraProvisorio("Treino", it) },
+    val treinoDeOutro: @Composable (args: ArgsEcra, pessoa: Long, id: String) -> Unit = { a, _, id -> EcraProvisorio("Treino $id", a) },
     /** Editor de rotina: `id` null = nova rotina. */
     val rotinaEditor: @Composable (args: ArgsEcra, id: String?) -> Unit = { a, id -> EcraProvisorio("Rotina ${id ?: "nova"}", a) },
     val treinoDetalhe: @Composable (args: ArgsEcra, id: String) -> Unit = { a, id -> EcraProvisorio("Treino $id", a) },
@@ -89,11 +92,13 @@ class EcrasBigorna(
     @Composable
     fun Ecra(rota: Rota, args: ArgsEcra) {
         when (rota) {
-            Rota.Treino -> treino(args)
+            Rota.Treinos -> treinos(args)
             Rota.Rotinas -> rotinas(args)
             Rota.Historico -> historico(args)
             Rota.Progresso -> progresso(args)
             Rota.Exercicios -> exercicios(args)
+            Rota.Treino -> treino(args)
+            is Rota.TreinoDeOutro -> treinoDeOutro(args, rota.pessoa, rota.id)
             is Rota.RotinaEditor -> rotinaEditor(args, rota.id)
             is Rota.TreinoDetalhe -> treinoDetalhe(args, rota.id)
             is Rota.ExercicioDetalhe -> exercicioDetalhe(args, rota.id)

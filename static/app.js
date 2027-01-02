@@ -372,7 +372,7 @@ function htmlResumo(t) {
   let v = 0, n = 0;
   const peso = pesoEm(t.inicio);
   for (const e of t.exercicios) { const x = ex(e.exId); for (const s of e.series) if (s.feito) { n++; if (s.tipo !== 'A') v += volTotal(x, s, peso); } }
-  return `<div><b>${String(fmtKg(v)).replace(/(\d),(\d)/, '$1<span class="vg">,</span>$2')}<small> kg</small></b>volume</div><div><b>${n}</b>séries feitas</div><div><b>${t.exercicios.length}</b>exercícios</div>`;
+  return `<div><b>${fmtKg(v)}<small> kg</small></b>volume</div><div><b>${n}</b>séries feitas</div><div><b>${t.exercicios.length}</b>exercícios</div>`;
 }
 // ---------- sobrecarga progressiva e aquecimento ----------
 function topoAlvo(t) { const ns = String(t ?? '').match(/\d+([.,]\d+)?/g); return ns ? Math.max(...ns.map(num)) : null; }
@@ -1229,10 +1229,11 @@ try { const g = JSON.parse(lerLocal('definicoes') || 'null'); if (g) DEF = { ...
 const CORES = [['', 'Laranja'], ['#d7263d', 'Vermelho'], ['#d6336c', 'Rosa'], ['#7b4fd6', 'Roxo'], ['#2563eb', 'Azul'], ['#0e9f9a', 'Turquesa'], ['#2f9e44', 'Verde'], ['#c98a00', 'Mostarda']];
 function aplicarDef() {
   const r = document.documentElement.style;
-  if (DEF.cor) {
-    const n = parseInt(DEF.cor.slice(1), 16), lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
-    r.setProperty('--acc', DEF.cor); r.setProperty('--acc-f', `color-mix(in srgb, ${DEF.cor} 16%, var(--bg))`); r.setProperty('--acc-ink', lum > .6 ? '#1b1916' : '#ffffff');
-  } else ['--acc', '--acc-f', '--acc-ink'].forEach(k => r.removeProperty(k));
+  const por = (k, v) => v ? r.setProperty(k, v) : r.removeProperty(k); // sem valor: fica o laranja do estilo.css
+  const cor = /^#[0-9a-f]{6}$/i.test(DEF.cor) ? DEF.cor.toLowerCase() : '', c = cor && paletaDestaque(cor, false), e = cor && paletaDestaque(cor, true);
+  const par = k => cor && `light-dark(${k(c)},${k(e)})`;
+  por('--acc', par(p => p.acc)); por('--acc-ink', par(p => p.tinta)); por('--acc-f', cor && 'color-mix(in srgb,var(--acc) 16%,var(--bg))');
+  for (let i = 0; i < 6; i++) por('--ss' + i, par(p => p.ss[i]));
   r.colorScheme = DEF.tema === 'claro' ? 'light' : DEF.tema === 'escuro' ? 'dark' : '';
   if (DEF.tema === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = DEF.tema === 'claro' ? 'light' : 'dark';
   gravarLocal('definicoes', JSON.stringify(DEF));
@@ -1360,7 +1361,6 @@ function render() {
   const faixa = S.ativo && !edicao && v !== 'treino' ? `<a class="em-curso" href="#treino"><span>Treino em curso: <b>${esc(S.ativo.nome)}</b></span><span class="relogio" id="relogio2">${fmtRelogio(Date.now() - S.ativo.inicio)}</span></a>` : '';
   vista.innerHTML = faixa + html();
   olhos(vista);
-  vista.querySelectorAll('.numeros b, .resumo-vivo b').forEach(b => { if (/\d,\d/.test(b.innerHTML) && !b.querySelector('.vg')) b.innerHTML = b.innerHTML.replace(/(\d),(\d)/g, '$1<span class="vg">,</span>$2'); });
   if (v === 'exercicio') desenharGrafico();
   if (v === 'medidas') desenharMedidas();
   if (PRINCIPAIS.includes(v)) vista.querySelector('.topo')?.insertAdjacentHTML('beforeend', '<a class="btn lig def-link" href="#definicoes" aria-label="Definições"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg></a>');

@@ -46,8 +46,10 @@ import pt.bigorna.app.ui.comp.IconesBigorna
 import pt.bigorna.app.ui.comp.RodapeFolha
 import pt.bigorna.app.ui.comp.Rotulo
 import pt.bigorna.app.ui.tema.Bigorna
+import pt.bigorna.app.ui.tema.Canto
 import pt.bigorna.app.ui.tema.Circulo
 import pt.bigorna.app.ui.tema.CoresDestaque
+import pt.bigorna.app.ui.tema.coresBigorna
 import pt.bigorna.app.ui.tema.lerCor
 import pt.bigorna.app.ui.tema.luma
 
@@ -127,21 +129,28 @@ private fun SeletorCorLivre(inicial: Color, onGuardar: (Color) -> Unit, onFechar
     var s by remember { mutableFloatStateOf(hsv0[1]) }
     var v by remember { mutableFloatStateOf(hsv0[2]) }
     val cor = Color.hsv(h, s, v)
+    // Como a cor fica neste tema (clareada ou escurecida para se ler bem).
+    val como = remember(cor, c.escuro) { coresBigorna(c.escuro, hexDe(cor)) }
     var texto by remember { mutableStateOf(hexDe(inicial)) }
     FolhaBigorna(onFechar = onFechar, titulo = "Outra cor") {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Box(Modifier.size(56.dp).clip(Circulo).background(cor))
             Box(
-                Modifier.weight(1f).height(44.dp).clip(pt.bigorna.app.ui.tema.Canto).background(cor),
+                Modifier.weight(1f).height(44.dp).clip(Canto).background(como.acc),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("Começar", style = Bigorna.tipo.labelLarge, color = if (luma(cor) > 0.6f) Color(0xFF1B1916) else Color.White)
+                Text("Começar", style = Bigorna.tipo.labelLarge, color = como.accInk)
             }
+        }
+        // As cores dos supersets acompanham o destaque.
+        Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Supersets", style = Bigorna.tipo.bodyMedium, color = c.sub, modifier = Modifier.padding(end = 4.dp))
+            como.ss.forEach { Box(Modifier.weight(1f).height(12.dp).clip(Canto).background(it)) }
         }
         val coresSlider = SliderDefaults.colors(thumbColor = c.ink, activeTrackColor = c.ink, inactiveTrackColor = c.sup2)
         Column {
             Rotulo("Matiz")
-            Box(Modifier.fillMaxWidth().height(8.dp).clip(pt.bigorna.app.ui.tema.Canto).background(Brush.horizontalGradient((0..6).map { Color.hsv(it * 60f % 360f, 1f, 1f) })))
+            Box(Modifier.fillMaxWidth().height(8.dp).clip(Canto).background(Brush.horizontalGradient((0..6).map { Color.hsv(it * 60f % 360f, 1f, 1f) })))
             Slider(h, { h = it; texto = hexDe(Color.hsv(h, s, v)) }, valueRange = 0f..359f, colors = coresSlider, modifier = Modifier.semantics { contentDescription = "Matiz" })
             Rotulo("Saturação")
             Slider(s, { s = it; texto = hexDe(Color.hsv(h, s, v)) }, valueRange = 0f..1f, colors = coresSlider, modifier = Modifier.semantics { contentDescription = "Saturação" })

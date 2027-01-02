@@ -36,12 +36,14 @@ core/src/main/kotlin/pt/bigorna/core/
   dados/Repositorio.kt       interfaces Repositorio, Contas, Pacote, Sessao          [feito]
   dados/Formato.kt           JsonBigorna, Mapas (doc <-> Map)                         [feito]
   sync/                      cliente do servidor de casa (ver "Sincronização" abaixo)  [feito]
-  util/                      Ids, Num (ler/formatar pt-PT), Datas (formatos pt-PT, durações), Constantes
+  util/                      Ids, Num (ler/formatar pt-PT), Datas (formatos pt-PT, durações), Constantes,
+                             PaletaDestaque (cores a partir do destaque; iguais às de static/cores.js, ver testes/cores.json)
   biblioteca/                Biblioteca (126 exercícios, grupos, equipamentos, PCT_CORPORAL, rotinas de exemplo),
                              Catalogo (resolução de ids), TiposEx (colunas/cabeçalhos por tipo)
   regras/                    Analise (índices do histórico, volume, pesoEm, recordes), TextoSerie,
                              Supersets, TreinoEmCurso (começar, anterior, placeholders, marcar, sugestão,
-                             aquecimento, terminar), Rotinas (ordem, atualizar a partir de treino)
+                             aquecimento, terminar), Rotinas (ordem, atualizar a partir de treino),
+                             Feed (menu Treinos: juntar os meus aos das outras contas, cartões)
   estatisticas/              Progresso (números, semana, calendário, 12 semanas, séries por músculo,
                              por exercício, séries do gráfico), Medidas
   io/                        HevyCsv (importar), HevyNomes (tabela de 87 nomes), Csv (exportar treinos e
@@ -53,12 +55,13 @@ app/src/main/java/pt/bigorna/app/
   dados/Contentor.kt         injeção manual: ContasServidor + RepositorioSync (ficheiros em filesDir/bigorna)
   servico/                   Descanso (temporizador + notificação + alarme), Avisos (som, vibração),
                              Tailscale (ligar a VPN: ação com.tailscale.ipn.CONNECT_VPN)
-  ui/tema/                   cores claro/escuro + cor de destaque, tipografia (fontes), formas, grão
+  ui/tema/                   cores claro/escuro + cor de destaque, tipografia (fontes), formas, grão e veios do fundo
   ui/comp/                   componentes partilhados (botões, cabeçalho com barra, folhas/diálogos, campos,
                              menus •••, aviso/toast, gráfico de linhas, gráfico de barras, ícones)
   ui/nav/                    Navegacao (rotas + pilha "Rotinas é a base"), Raiz (barra de baixo, deslizar
                              entre secções, faixa "treino em curso", barra de descanso, aviso de recorde)
-  ui/treino/                 Treinar, treino em curso / edição de treino passado, terminar
+  ui/treino/                 treino em curso / edição de treino passado (ecrã de detalhe), terminar
+  ui/treinos/                menu Treinos: os treinos de todas as contas que partilham
   ui/rotinas/                lista, ordenar, editor
   ui/exercicios/             lista, seletor, formulário, detalhe/progresso do exercício
   ui/historico/              lista e detalhe

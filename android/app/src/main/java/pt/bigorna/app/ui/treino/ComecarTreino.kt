@@ -7,7 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import pt.bigorna.app.ui.AppViewModel
 import pt.bigorna.app.ui.comp.Dialogo
-import pt.bigorna.app.ui.nav.Separador
+import pt.bigorna.app.ui.nav.Rota
 import pt.bigorna.core.regras.ModeloTreino
 import pt.bigorna.core.regras.TreinoEmCurso
 
@@ -16,7 +16,7 @@ import pt.bigorna.core.regras.TreinoEmCurso
  * treino" com `ModeloTreino.repetir(t)`), com a confirmação da spec quando já há um treino em curso
  * ("Já tens um treino em curso. Queres descartá-lo e começar outro?" → "Descartar e começar").
  *
- * Depois de começar vai para o separador Treino. Este composable desenha o diálogo de confirmação quando é preciso,
+ * Depois de começar abre o ecrã do treino. Este composable desenha o diálogo de confirmação quando é preciso,
  * por isso deve ficar na composição do ecrã que o usa.
  *
  * ```kotlin
@@ -48,5 +48,5 @@ private class Pendente(val modelo: ModeloTreino?)
 
 private fun comecarAgora(vm: AppViewModel, modelo: ModeloTreino?) {
     TreinoViewModel.de(vm).comecar(modelo)
-    vm.nav.irPara(Separador.Treino)
+    vm.nav.abrir(Rota.Treino)
 }

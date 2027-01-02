@@ -2,7 +2,9 @@ package pt.bigorna.core.util
 
 import pt.bigorna.core.nativo.Nativo
 import pt.bigorna.core.nativo.Op
+import java.time.Instant
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 /**
@@ -48,6 +50,17 @@ object Datas {
 
     /** Primeira letra em maiúscula (`"janeiro de 2026"` → `"Janeiro de 2026"`). */
     fun capitalizar(t: String): String = if (t.isEmpty()) t else t.substring(0, 1).uppercase(PT) + t.substring(1)
+
+    /** Há quanto tempo foi, para os cartões do menu Treinos: `"Hoje, 19:05"`, `"Ontem, 08:30"`, `"Segunda, 5/01, 08:05"`. */
+    fun quandoFoi(ms: Long, agora: Long, zona: ZoneId = ZoneId.systemDefault()): String {
+        fun dia(t: Long) = Instant.ofEpochMilli(t).atZone(zona).toLocalDate()
+        val quando = when (ChronoUnit.DAYS.between(dia(ms), dia(agora))) {
+            0L -> "Hoje"
+            1L -> "Ontem"
+            else -> capitalizar(fData(ms, zona))
+        }
+        return "$quando, ${fHora(ms, zona)}"
+    }
 
     /**
      * Duração em minutos arredondados (`Math.round`): `< 60` → `"45 min"`; senão `"1 h 05 min"`.

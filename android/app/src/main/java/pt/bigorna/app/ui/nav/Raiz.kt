@@ -92,7 +92,7 @@ private val ESPACO_FAIXA = 56.dp
  * Raiz da app com sessão iniciada (spec 03 §1):
  *
  * - **Barra de navegação** em baixo (5 separadores, pílula accF no ativo; escondida com o teclado aberto).
- * - **Secções principais** num `HorizontalPager` (deslizar entre Treino, Rotinas, Histórico, Progresso,
+ * - **Secções principais** num `HorizontalPager` (deslizar entre Treinos, Rotinas, Histórico, Progresso,
  *   Exercícios; desligado em ecrãs de detalhe, com modais abertos ou com o teclado aberto; zonas com
  *   [semDeslizarSecoes] também não deslizam). Mudar de separador por toque salta diretamente e faz a entrada da
  *   web (de ±56 dp + opacidade, 320 ms).
@@ -161,7 +161,7 @@ fun Raiz(vm: AppViewModel, ecras: EcrasBigorna, modifier: Modifier = Modifier) {
                             FaixaTreinoEmCurso(
                                 nome = nome,
                                 inicio = inicio,
-                                onClick = { nav.irPara(Separador.Treino) },
+                                onClick = { nav.abrir(Rota.Treino) },
                                 modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = if (descanso != null) 6.dp else 7.dp),
                             )
                         }

@@ -100,7 +100,7 @@ fun metaCartaoTreino(r: ResumoCartaoTreino, c: CoresBigorna): AnnotatedString = 
 }
 
 /**
- * Cartão de treino tocável (Histórico e "Último treino" do Treinar): título Chakra maiúsculas, meta e uma linha
+ * Cartão de treino tocável do Histórico: título Chakra maiúsculas, meta e uma linha
  * por exercício.
  */
 @Composable

@@ -12,14 +12,14 @@ import androidx.compose.runtime.setValue
  * > Rotinas é a base. As outras secções ficam por cima dela, por isso o "voltar" do telemóvel leva sempre a
  * > Rotinas; os ecrãs de detalhe voltam ao ecrã de onde vieste.
  *
- * - Arranque: `[Rotinas, Treino]` (abre no Treino; voltar → Rotinas; voltar outra vez → sai da app).
+ * - Arranque: `[Rotinas]` (voltar → sai da app); com um treino em curso, `[Rotinas, Treino]`.
  * - [irPara] (toque ou deslizar para uma secção):
  *   - para Rotinas → volta à base `[Rotinas]`;
  *   - de profundidade 0 → empilha;
  *   - de profundidade 1 → substitui o topo;
  *   - de profundidade > 1 (dentro de detalhes) → volta à profundidade 1 e substitui;
  *   - tocar no separador da rota atual não faz nada.
- * - [abrir] empilha um ecrã de detalhe; [voltar] desempilha; [voltarOu] é o botão "Voltar" dos ecrãs de
+ * - [abrir] empilha um ecrã de detalhe (o treino em curso nunca fica duas vezes na pilha: volta-se a ele); [voltar] desempilha; [voltarOu] é o botão "Voltar" dos ecrãs de
  *   detalhe (se não houver nada por baixo, vai para a rota de recurso).
  *
  * Os modais (folhas, diálogos) NÃO entram nesta pilha: fecham-se com o "voltar" através do próprio
@@ -90,7 +90,8 @@ class Navegacao(
             return
         }
         if (atual == r) return
-        mudar(pilha + r, 1)
+        val k = if (r == Rota.Treino) pilha.indexOf(r) else -1
+        if (k >= 0) mudar(pilha.take(k + 1), -1) else mudar(pilha + r, 1)
     }
 
     /** Troca o ecrã do topo por [r] (ex.: depois de gravar uma rotina nova, `rotina/nova` → `rotina/{id}`). */
@@ -123,7 +124,7 @@ class Navegacao(
     }
 
     /** Recomeça a pilha (ex.: depois de entrar na conta): `[Rotinas]` + [alvo]. */
-    fun reiniciar(alvo: Rota = Rota.Treino) {
+    fun reiniciar(alvo: Rota = Rota.Rotinas) {
         mudar(normalizar(listOf(alvo)), 1)
     }
 
@@ -138,8 +139,8 @@ class Navegacao(
     }
 
     companion object {
-        /** Pilha de arranque: abre no Treino com Rotinas por baixo. */
-        val ARRANQUE: List<Rota> = listOf(Rota.Rotinas, Rota.Treino)
+        /** Pilha de arranque (o AppViewModel acrescenta o treino em curso, se houver). */
+        val ARRANQUE: List<Rota> = listOf(Rota.Rotinas)
 
         /** Reconstrói a pilha a partir de [codigos] guardados (ou o arranque, se vazios). */
         fun deCodigos(codigos: List<String>?): List<Rota> =
