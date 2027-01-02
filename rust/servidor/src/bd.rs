@@ -143,6 +143,10 @@ fn preparar(pasta: &Path, ficheiro: &Path) -> Res<()> {
             token TEXT PRIMARY KEY, uid INTEGER NOT NULL, criado REAL NOT NULL, visto REAL NOT NULL, agente TEXT);
          CREATE TABLE IF NOT EXISTS seqs (uid INTEGER PRIMARY KEY, valor INTEGER NOT NULL);",
     )?;
+    // Partilha dos treinos com as outras contas: 1 = sim, 0 = não, vazio = ainda não escolheu (vale PARTILHA_INICIAL).
+    if !colunas(&tx, "utilizadores")?.iter().any(|x| x == "partilha") {
+        tx.execute_batch("ALTER TABLE utilizadores ADD COLUMN partilha INTEGER")?;
+    }
     // Os dados que já existiam passam a pertencer ao utilizador n.º 1 (a primeira conta criada).
     for c in COLECOES {
         let antiga = antigas.contains(&c);

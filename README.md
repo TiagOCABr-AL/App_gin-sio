@@ -4,7 +4,7 @@ Aplicação pessoal para registar treinos de ginásio em casa: rotinas sem limit
 
 Corre num computador em casa (um portátil antigo com Ubuntu Server) e abre-se no telemóvel ou no computador pela Wi-Fi.
 
-Cada pessoa tem a sua conta (nome de utilizador e palavra-passe) e só vê os seus próprios treinos. A primeira conta criada é a conta principal: fica com os dados que já existiam e gere as outras (Definições → Contas).
+Cada pessoa tem a sua conta (nome de utilizador e palavra-passe). O menu Treinos junta os treinos terminados de todas as contas, do mais recente para o mais antigo; cada pessoa pode desligar a partilha dos seus em Definições, e as notas, o peso, as medidas e o perfil nunca são partilhados. A primeira conta criada é a conta principal: fica com os dados que já existiam e gere as outras (Definições → Contas).
 
 ## Instalação
 

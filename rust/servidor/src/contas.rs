@@ -30,6 +30,8 @@ pub struct Conta {
     pub admin: bool,
     pub criado: f64,
     pub perfil: Value,
+    /// Mostra os seus treinos às outras contas.
+    pub partilha: bool,
 }
 
 // ---------- utilitários ----------
@@ -204,7 +206,7 @@ pub fn criar_conta(con: &mut Connection, nome: &str, hash: &str) -> Res<Option<(
 }
 
 pub fn conta(con: &Connection, uid: i64) -> Res<Option<Conta>> {
-    con.prepare_cached("SELECT id, nome, admin, criado, perfil FROM utilizadores WHERE id=?")?
+    con.prepare_cached("SELECT id, nome, admin, criado, perfil, partilha FROM utilizadores WHERE id=?")?
         .query_row([uid], |r| {
             let perfil: Option<String> = r.get(4)?;
             Ok(Conta {
@@ -213,6 +215,7 @@ pub fn conta(con: &Connection, uid: i64) -> Res<Option<Conta>> {
                 admin: r.get::<_, i64>(2)? != 0,
                 criado: r.get(3)?,
                 perfil: perfil.and_then(|p| serde_json::from_str(&p).ok()).unwrap_or_else(|| json!({})),
+                partilha: r.get::<_, Option<bool>>(5)?.unwrap_or(crate::partilha::PARTILHA_INICIAL),
             })
         })
         .optional()
