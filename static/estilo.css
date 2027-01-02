@@ -433,7 +433,6 @@ tr.feito .campo:focus{border-color:var(--acc)}
 .filtros select{padding-right:32px;min-width:0;text-overflow:ellipsis}
 
 /* números: vírgula sem espaços largos da letra monoespaçada */
-.vg{margin:0 -.18em}
 .resumo-vivo b small{font-size:.55em;color:var(--sub);font-weight:500}
 
 /* cabeçalho do treino: só cronómetro e Terminar; nome por baixo */
