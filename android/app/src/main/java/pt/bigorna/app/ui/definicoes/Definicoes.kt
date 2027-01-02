@@ -199,6 +199,28 @@ fun EcraDefinicoes(args: ArgsEcra) {
             }
         }
 
+        // Só com um servidor que já saiba partilhar (null = antigo).
+        conta?.partilha?.let { ligada ->
+            // O visto muda logo; se o servidor recusar, volta atrás.
+            var pedido by remember(ligada) { mutableStateOf(ligada) }
+            Cartao(Modifier.padding(bottom = 16.dp)) {
+                TituloCartao("Partilha")
+                CaixaOpcao(
+                    "Mostrar os meus treinos às outras contas",
+                    pedido,
+                    { v ->
+                        pedido = v
+                        vm.lancar({ mudarPartilha(v) }) { r ->
+                            r.onSuccess { vm.aviso(if (v) "Os outros já veem os teus treinos" else "Os outros deixaram de ver os teus treinos") }
+                                .onFailure { pedido = !v; vm.aviso(it.message?.takeIf { m -> m.isNotBlank() } ?: "Não foi possível mudar a partilha.") }
+                        }
+                    },
+                    Modifier.padding(top = 8.dp),
+                    descricao = "Aparecem no menu Treinos de quem tem conta nesta BIGorna: nome, data, exercícios e séries. As notas, o peso, as medidas e o perfil nunca são mostrados.",
+                )
+            }
+        }
+
         val peso = remember(analise) { analise.pesoEmOuNull(System.currentTimeMillis()) }
         CartaoNavegacao(
             titulo = "Medidas e peso corporal",

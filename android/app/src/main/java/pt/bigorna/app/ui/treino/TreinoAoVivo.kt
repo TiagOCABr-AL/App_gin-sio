@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -54,32 +54,35 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pt.bigorna.app.rememberPedirNotificacoes
 import pt.bigorna.app.ui.comp.AspetoNumero
-import pt.bigorna.app.ui.comp.BotaoBigorna
 import pt.bigorna.app.ui.comp.BotaoIcone
 import pt.bigorna.app.ui.comp.BotaoMais
 import pt.bigorna.app.ui.comp.BotaoPerigo
 import pt.bigorna.app.ui.comp.BotaoPrimario
 import pt.bigorna.app.ui.comp.BotaoTexto
+import pt.bigorna.app.ui.comp.CabecaCaixa
 import pt.bigorna.app.ui.comp.CaixaDica
 import pt.bigorna.app.ui.comp.CampoNumero
 import pt.bigorna.app.ui.comp.Dialogo
 import pt.bigorna.app.ui.comp.DialogoTexto
 import pt.bigorna.app.ui.comp.Divisoria
-import pt.bigorna.app.ui.comp.EtiquetaExercicio
+import pt.bigorna.app.ui.comp.ENTRE_CAIXAS
 import pt.bigorna.app.ui.comp.MenuOpcoes
 import pt.bigorna.app.ui.comp.NotaFixa
 import pt.bigorna.app.ui.comp.Opcao
+import pt.bigorna.app.ui.comp.Parte
 import pt.bigorna.app.ui.comp.PontoVivo
 import pt.bigorna.app.ui.comp.RelogioDesde
 import pt.bigorna.app.ui.comp.Rotulo
-import pt.bigorna.app.ui.comp.VarianteBotao
-import pt.bigorna.app.ui.comp.barraSuperset
+import pt.bigorna.app.ui.comp.caixaExercicio
+import pt.bigorna.app.ui.comp.caixaResumo
+import pt.bigorna.app.ui.comp.linhaCaixa
 import pt.bigorna.app.ui.exercicios.SeletorExercicios
 import pt.bigorna.app.ui.nav.ArgsEcra
 import pt.bigorna.app.ui.nav.Rota
 import pt.bigorna.app.ui.tema.Bigorna
 import pt.bigorna.app.ui.tema.Canto
 import pt.bigorna.app.ui.tema.maiusculas
+import pt.bigorna.app.ui.tema.misturar
 import pt.bigorna.core.modelo.Serie
 import pt.bigorna.core.regras.ContagemTerminar
 import pt.bigorna.core.regras.EscolhaTerminar
@@ -182,7 +185,7 @@ internal fun TreinoAoVivo(args: ArgsEcra, tvm: TreinoViewModel) {
                         Numero((r?.seriesFeitas ?: 0).toString(), "séries feitas"),
                         Numero((r?.exercicios ?: 0).toString(), "exercícios"),
                     ),
-                    Modifier.padding(top = 16.dp),
+                    Modifier.padding(top = 16.dp).caixaResumo(),
                 )
             }
             if (info.semExercicios) {
@@ -364,8 +367,8 @@ private fun CamposEdicao(tvm: TreinoViewModel, onInicio: () -> Unit) {
 // ------------------------------------------------------------------------------------------------------------
 
 /**
- * Cabeçalho de um exercício (design §5.6/§5.9): separador (tracejado dentro de um superset), "01 · Superset A",
- * nome (toque → detalhe), meta, "•••", nota fixa, notas deste treino, dicas e cabeçalho da tabela.
+ * Parte de cima da caixa de um exercício: cabeçalho (número, superset, nome, meta, séries feitas e "•••"), nota fixa,
+ * notas deste treino, dicas e cabeçalho da tabela. As séries e o rodapé são outros itens da lista.
  */
 @Composable
 private fun CabecaExercicio(
@@ -376,52 +379,53 @@ private fun CabecaExercicio(
     onNotaFixa: () -> Unit,
 ) {
     val c = Bigorna.cores
+    val m = ex.moldura
+    val lados = Modifier.padding(start = margemCaixa(m), end = 12.dp, top = 12.dp)
     Column(Modifier.fillMaxWidth()) {
-        if (!ex.ligadoAnterior) {
-            Spacer(Modifier.height(24.dp))
-            Divisoria()
-        }
-        Column(Modifier.fillMaxWidth().barraSuperset(ex.ss)) {
-            if (ex.ligadoAnterior) LinhaTracejada(Modifier.padding(start = RECUO_SS))
-            Column(Modifier.fillMaxWidth().padding(start = if (ex.ss != null) RECUO_SS else 0.dp, top = 28.dp)) {
-                Row(verticalAlignment = Alignment.Top) {
-                    Column(Modifier.weight(1f)) {
-                        EtiquetaExercicio(ex.i + 1, ex.ss)
-                        Text(
-                            maiusculas(ex.nome),
-                            style = Bigorna.tipo.titleLarge,
-                            color = c.ink,
-                            modifier = Modifier
-                                .padding(top = 6.dp)
-                                .clickable(role = Role.Button, onClickLabel = "Ver histórico e progresso", onClick = onNome),
-                        )
-                        Text(ex.meta, style = Bigorna.tipo.bodyMedium, color = c.sub, modifier = Modifier.padding(top = 4.dp))
-                    }
-                    BotaoMais(onMenu, "Opções do exercício", Modifier.offset(x = 8.dp, y = (-8).dp))
+        if (!m.ligadoAnterior) Spacer(Modifier.height(ENTRE_CAIXAS))
+        Column(Modifier.caixaExercicio(m, Parte.Cima)) {
+            CabecaCaixa(
+                numero = ex.i + 1,
+                nome = ex.nome,
+                m = m,
+                meta = ex.meta,
+                completo = ex.completo,
+                onNome = onNome,
+                rotuloNome = "Ver histórico e progresso",
+            ) {
+                if (!tvm.emEdicao) {
+                    Text(
+                        "${ex.feitas}/${ex.total}",
+                        style = Bigorna.letra.monoSerie,
+                        color = if (m.atual || ex.completo) c.acc else c.sub,
+                        modifier = Modifier.semantics { contentDescription = "${ex.feitas} de ${ex.total} séries feitas" },
+                    )
                 }
-                ex.notaFixa?.let { NotaFixa(it, onNotaFixa, Modifier.padding(top = 12.dp)) }
-                NotaExercicio(tvm, ex.i)
-                ex.dicaSug?.let { d ->
-                    CaixaDica(d.texto, Modifier.padding(bottom = 8.dp)) {
-                        d.kgAplicar?.let { kg -> BotaoTexto("Aplicar", { tvm.aplicarSugestao(ex.i, kg) }) }
-                        BotaoIcone(Icons.Filled.Close, "Dispensar", { tvm.dispensarSugestao(ex.i) }, tint = c.ink, tamanhoIcone = 18.dp)
-                    }
-                }
-                ex.dicaAq?.let { d ->
-                    CaixaDica(d.texto, Modifier.padding(bottom = 8.dp)) {
-                        BotaoTexto("Adicionar", { tvm.adicionarAquecimento(ex.i) })
-                        BotaoIcone(Icons.Filled.Close, "Dispensar", { tvm.dispensarAquecimento(ex.i) }, tint = c.ink, tamanhoIcone = 18.dp)
-                    }
-                }
-                CabecalhoTabela(ex.cabecalhos, Modifier.padding(top = 8.dp))
+                BotaoMais(onMenu, "Opções do exercício")
             }
+            ex.notaFixa?.let { NotaFixa(it, onNotaFixa, lados) }
+            NotaExercicio(tvm, ex.i, Modifier.padding(start = margemCaixa(m), end = 12.dp))
+            ex.dicaSug?.let { d ->
+                CaixaDica(d.texto, Modifier.padding(start = margemCaixa(m), end = 12.dp, bottom = 12.dp)) {
+                    d.kgAplicar?.let { kg -> BotaoTexto("Aplicar", { tvm.aplicarSugestao(ex.i, kg) }) }
+                    BotaoIcone(Icons.Filled.Close, "Dispensar", { tvm.dispensarSugestao(ex.i) }, tint = c.ink, tamanhoIcone = 18.dp)
+                }
+            }
+            ex.dicaAq?.let { d ->
+                CaixaDica(d.texto, Modifier.padding(start = margemCaixa(m), end = 12.dp, bottom = 12.dp)) {
+                    BotaoTexto("Adicionar", { tvm.adicionarAquecimento(ex.i) })
+                    BotaoIcone(Icons.Filled.Close, "Dispensar", { tvm.dispensarAquecimento(ex.i) }, tint = c.ink, tamanhoIcone = 18.dp)
+                }
+            }
+            Divisoria()
+            CabecalhoTabela(ex.cabecalhos, m)
         }
     }
 }
 
 /** "Notas deste treino": campo sem contorno, 14 sp. */
 @Composable
-private fun NotaExercicio(tvm: TreinoViewModel, i: Int) {
+private fun NotaExercicio(tvm: TreinoViewModel, i: Int, modifier: Modifier = Modifier) {
     val c = Bigorna.cores
     val nota by remember(tvm, i) { derivedStateOf { tvm.atual?.exercicios?.getOrNull(i)?.nota.orEmpty() } }
     BasicTextField(
@@ -430,9 +434,9 @@ private fun NotaExercicio(tvm: TreinoViewModel, i: Int) {
         textStyle = Bigorna.tipo.bodyMedium.copy(color = c.ink),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
         cursorBrush = SolidColor(c.acc),
-        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Notas deste treino" },
+        modifier = modifier.fillMaxWidth().semantics { contentDescription = "Notas deste treino" },
         decorationBox = { campo ->
-            Box(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
                 if (nota.isEmpty()) Text("Notas deste treino", style = Bigorna.tipo.bodyMedium, color = c.sub)
                 campo()
             }
@@ -440,26 +444,21 @@ private fun NotaExercicio(tvm: TreinoViewModel, i: Int) {
     )
 }
 
-/** Separador tracejado neutro de 1 dp entre exercícios do mesmo superset. */
-@Composable
-private fun LinhaTracejada(modifier: Modifier = Modifier) {
-    val cor = Bigorna.cores.neutro
-    Box(
-        modifier.fillMaxWidth().height(1.dp).drawBehind {
-            drawLine(
-                cor, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), size.height,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())),
-            )
-        },
-    )
-}
-
-/** "+ Adicionar série" e o fim do bloco do exercício. */
+/** Rodapé da caixa: "+ Adicionar série" a toda a largura. */
 @Composable
 private fun PeExercicio(p: ItemTreino.Pe, onAdicionar: () -> Unit) {
-    Column(Modifier.blocoExercicio(p.ss)) {
-        BotaoBigorna("+ Adicionar série", onAdicionar, variante = VarianteBotao.Subtil, larga = true, modifier = Modifier.padding(top = 4.dp))
-        Spacer(Modifier.height(if (p.ligadoSeguinte) 4.dp else 12.dp))
+    val c = Bigorna.cores
+    val interacao = remember { MutableInteractionSource() }
+    val premido by interacao.collectIsPressedAsState()
+    Box(
+        Modifier
+            .caixaExercicio(p.moldura, Parte.Baixo, fundo = if (premido) misturar(c.acc, 0.12f, c.sup2) else c.sup2)
+            .linhaCaixa(p.moldura.cor, emBaixo = false)
+            .clickable(interacao, indication = null, role = Role.Button, onClick = onAdicionar)
+            .heightIn(min = 48.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("+ Adicionar série", style = Bigorna.tipo.labelLarge, color = c.ink)
     }
 }
 
@@ -480,11 +479,11 @@ private fun Modais(modal: Modal?, args: ArgsEcra, tvm: TreinoViewModel, onModal:
                 opcoes = buildList {
                     add(Opcao("Tempo de descanso: ${Datas.fmtDesc(ex.descanso)}") { onModal(Modal.Descanso(ex.i)) })
                     if (ex.temSeguinte) {
-                        add(Opcao(if (ex.ligadoSeguinte) "Separar do exercício seguinte" else "Fazer superset com o seguinte") {
+                        add(Opcao(if (ex.moldura.ligadoSeguinte) "Separar do exercício seguinte" else "Fazer superset com o seguinte") {
                             tvm.alternarSuperset(ex.i)
                         })
                     }
-                    if (ex.ss != null) add(Opcao("Tirar do superset") { tvm.tirarSuperset(ex.i) })
+                    if (ex.moldura.ss != null) add(Opcao("Tirar do superset") { tvm.tirarSuperset(ex.i) })
                     add(Opcao(if (ex.notaFixa != null) "Editar nota fixa" else "Adicionar nota fixa") {
                         onModal(Modal.NotaFixa(ex.exId, ex.nome, ex.notaFixa))
                     })

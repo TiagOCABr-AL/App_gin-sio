@@ -33,6 +33,15 @@ class DatasTest {
     }
 
     @Test
+    fun `quandoFoi conta dias do calendario`() {
+        val agora = ms(2026, 1, 6, 0, 10)
+        assertEquals("Hoje, 00:05", Datas.quandoFoi(ms(2026, 1, 6, 0, 5), agora, lx))
+        assertEquals("Ontem, 23:55", Datas.quandoFoi(ms(2026, 1, 5, 23, 55), agora, lx))
+        assertEquals("Domingo, 4/01, 08:05", Datas.quandoFoi(ms(2026, 1, 4, 8, 5), agora, lx))
+        assertEquals("Ontem, 12:00", Datas.quandoFoi(ms(2026, 3, 28, 12), ms(2026, 3, 29, 12), lx)) // muda a hora
+    }
+
+    @Test
     fun `fmtDur fmtRelogio fmtDesc`() {
         assertEquals("45 min", Datas.fmtDur(45 * 60000L))
         assertEquals("1 h 05 min", Datas.fmtDur(65 * 60000L))

@@ -117,6 +117,26 @@ object Supersets {
     @JvmName("tirarRotina")
     fun tirar(lista: List<ExRotina>, i: Int, novoId: () -> String = Ids::superset): List<ExRotina> = tirar(ROTINA, lista, i, novoId)
 
+    // ---------- exercício atual ----------
+
+    /**
+     * O exercício em que a pessoa vai (`exAtual` da web): o primeiro com séries por fazer; num superset, entre esse e
+     * os seguintes do mesmo grupo que ainda têm séries por fazer, o que tem menos feitas. Tudo feito → -1.
+     */
+    fun exAtual(lista: List<ExTreino>): Int {
+        fun falta(e: ExTreino) = e.series.any { it.feito != true }
+        fun feitas(e: ExTreino) = e.series.count { it.feito == true }
+        val i = lista.indexOfFirst(::falta)
+        val ss = lista.getOrNull(i)?.ss
+        if (ss.isNullOrEmpty()) return i
+        var m = i
+        for (k in i + 1..lista.lastIndex) {
+            if (lista[k].ss != ss) break
+            if (falta(lista[k]) && feitas(lista[k]) < feitas(lista[m])) m = k
+        }
+        return m
+    }
+
     // ---------- cores ----------
 
     /** Índice da cor do superset (0..5) a partir da letra: `(letra - 'A') % 6` (paleta `--ss0`…`--ss5`). */

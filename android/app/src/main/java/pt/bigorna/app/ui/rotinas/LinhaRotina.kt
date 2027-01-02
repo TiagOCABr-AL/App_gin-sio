@@ -78,7 +78,7 @@ fun LinhaRotina(
 }
 
 /**
- * Cartão "sem rotinas" (spec 02 §6.2, partilhado com o Treinar): texto + "Criar rotina" + "Usar 4 rotinas de exemplo".
+ * Cartão "sem rotinas" (spec 02 §6.2): texto + "Criar rotina" + "Usar 4 rotinas de exemplo".
  */
 @Composable
 fun CartaoSemRotinas(vm: AppViewModel, modifier: Modifier = Modifier) {

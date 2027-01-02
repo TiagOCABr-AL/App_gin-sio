@@ -58,6 +58,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.isActive
 import pt.bigorna.app.ui.comp.BotaoIcone
 import pt.bigorna.app.ui.comp.BotaoPrimario
+import pt.bigorna.app.ui.comp.BotaoSecundario
 import pt.bigorna.app.ui.comp.BotaoTexto
 import pt.bigorna.app.ui.comp.Cabecalho
 import pt.bigorna.app.ui.comp.MenuOpcoes
@@ -94,14 +95,7 @@ fun EcraRotinas(args: ArgsEcra) {
     LaunchedEffect(vm) {
         snapshotFlow { vm.nav.secaoPrincipal }.collect { if (it != Separador.Rotinas) pedidoOrdenar = false }
     }
-    // "Mudar a ordem" no ecrã Treinar: chega aqui já no modo ordenar.
-    val pedidoDeFora by vm.ordenarRotinas.collectAsStateWithLifecycle()
-    LaunchedEffect(pedidoDeFora) {
-        if (pedidoDeFora) {
-            pedidoOrdenar = true
-            vm.esquecerOrdenarRotinas()
-        }
-    }
+    val semTreino = d.estado.ativo == null
 
     LazyColumn(
         state = lista,
@@ -122,6 +116,15 @@ fun EcraRotinas(args: ArgsEcra) {
                     }
                 },
             )
+        }
+        // O treino sem rotina começa aqui (com um em curso, a faixa em baixo leva a ele).
+        if (!ordenar && semTreino) {
+            item("treinoVazio") {
+                BotaoSecundario(
+                    "Começar treino vazio", { comecar(null) },
+                    larga = true, modifier = Modifier.padding(bottom = 20.dp).animateItem(),
+                )
+            }
         }
         if (rotinas.isEmpty()) {
             if (d.estado.carregado) item("vazio") { CartaoSemRotinas(vm) }

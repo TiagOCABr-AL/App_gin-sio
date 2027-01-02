@@ -90,7 +90,7 @@ fun EcraPerfil(args: ArgsEcra) {
 
         Cartao(Modifier.padding(bottom = 16.dp)) {
             TituloCartao("Sobre ti")
-            Text("Tudo opcional. Só tu vês estes dados.", style = Bigorna.tipo.bodyMedium, color = c.sub, modifier = Modifier.padding(top = 4.dp))
+            Text("Tudo opcional. Os outros só veem o teu nome, no menu Treinos.", style = Bigorna.tipo.bodyMedium, color = c.sub, modifier = Modifier.padding(top = 4.dp))
             FormPerfil(form)
             BotaoPrimario("Guardar", onClick = { gravarPerfil(vm, form) }, modifier = Modifier.padding(top = 20.dp))
         }

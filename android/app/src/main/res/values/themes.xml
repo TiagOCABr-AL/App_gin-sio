@@ -12,10 +12,10 @@
         <item name="android:windowLightStatusBar">true</item>
     </style>
 
-    <!-- Arranque (androidx.core:core-splashscreen): fundo #121110 e a bigorna laranja. Usado no manifest. -->
+    <!-- Arranque (androidx.core:core-splashscreen): fundo #121110 e a bigorna em ouro. Usado no manifest. -->
     <style name="Theme.Bigorna.Splash" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/bigorna_arranque</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/arranque</item>
         <item name="postSplashScreenTheme">@style/Theme.Bigorna</item>
     </style>
 </resources>

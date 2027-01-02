@@ -1,11 +1,14 @@
 package pt.bigorna.app.ui.treino
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +34,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,10 +44,14 @@ import pt.bigorna.app.ui.comp.CirculoCheck
 import pt.bigorna.app.ui.comp.CirculoMini
 import pt.bigorna.app.ui.comp.CirculoSerie
 import pt.bigorna.app.ui.comp.EtiquetaPR
-import pt.bigorna.app.ui.comp.barraSuperset
+import pt.bigorna.app.ui.comp.Moldura
+import pt.bigorna.app.ui.comp.Parte
+import pt.bigorna.app.ui.comp.caixaExercicio
 import pt.bigorna.app.ui.nav.semDeslizarSecoes
 import pt.bigorna.app.ui.tema.Bigorna
 import pt.bigorna.app.ui.tema.Canto
+import pt.bigorna.app.ui.tema.Duracoes
+import pt.bigorna.app.ui.tema.misturar
 import pt.bigorna.core.biblioteca.TiposEx
 import pt.bigorna.core.modelo.CampoSerie
 import pt.bigorna.core.modelo.TipoSerie
@@ -59,13 +67,11 @@ private val MAX_CAMPO = 84.dp
 /** Peso da coluna "Anterior" face a cada campo (1). */
 private const val PESO_ANTERIOR = 1.25f
 
-/** Recuo do conteúdo dentro de uma barra de superset (3 dp da barra + 12). */
-internal val RECUO_SS = 15.dp
+/** Margem de dentro da caixa de um exercício (com barra de superset, mais 4 dp do lado dela). */
+internal fun margemCaixa(m: Moldura): Dp = if (m.ss != null) 16.dp else 12.dp
 
-/** Modificador comum aos itens de um exercício: barra de superset à esquerda e recuo do conteúdo. */
-@Composable
-internal fun Modifier.blocoExercicio(ss: Int?): Modifier =
-    this.fillMaxWidth().barraSuperset(ss).padding(start = if (ss != null) RECUO_SS else 0.dp)
+/** Margens da tabela de séries dentro da caixa. */
+private fun margensTabela(m: Moldura) = PaddingValues(start = margemCaixa(m) - 4.dp, end = 8.dp)
 
 /** Linha de 1 dp em baixo (as "linhas pautadas" da tabela). */
 private fun Modifier.linhaEmBaixo(cor: androidx.compose.ui.graphics.Color): Modifier = drawBehind {
@@ -101,12 +107,12 @@ private fun GrelhaSerie(
 
 /** Cabeçalho da tabela: "Série", "Anterior", colunas do tipo (Mono 11 sub), linha de 1 dp em baixo. */
 @Composable
-internal fun CabecalhoTabela(cabecalhos: List<String>, modifier: Modifier = Modifier) {
+internal fun CabecalhoTabela(cabecalhos: List<String>, m: Moldura) {
     val c = Bigorna.cores
     val estilo = Bigorna.letra.monoCabecalho
     GrelhaSerie(
         nCampos = cabecalhos.size,
-        modifier = modifier.linhaEmBaixo(c.linha).padding(bottom = 8.dp),
+        modifier = Modifier.linhaEmBaixo(c.linha).padding(margensTabela(m)).padding(vertical = 8.dp),
         serie = { Text("Série", style = estilo, color = c.sub, maxLines = 1) },
         anterior = { Text("Anterior", style = estilo, color = c.sub, maxLines = 1) },
         campo = { k -> Text(cabecalhos[k], style = estilo, color = c.sub, textAlign = TextAlign.Center, maxLines = 1) },
@@ -129,8 +135,15 @@ internal fun LinhaSerieUi(
     val c = Bigorna.cores
     val linha = l.linha
     val feita = l.feita
-    Column(modifier.blocoExercicio(l.ss).semDeslizarSecoes()) {
-        Column(Modifier.fillMaxWidth().linhaEmBaixo(c.linha).padding(vertical = 8.dp)) {
+    val fundo by animateColorAsState(if (feita) misturar(c.acc, 0.09f, c.sup) else c.sup, tween(Duracoes.ESTADO), label = "feita")
+    Column(modifier.caixaExercicio(l.moldura, Parte.Meio, fundo).semDeslizarSecoes()) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .then(if (l.ultima) Modifier else Modifier.linhaEmBaixo(c.linha))
+                .padding(margensTabela(l.moldura))
+                .padding(vertical = 8.dp),
+        ) {
             GrelhaSerie(
                 nCampos = l.colunas.size,
                 serie = {

@@ -9,7 +9,7 @@ import pt.bigorna.app.ui.comp.IconesBigorna
  * [indice] é também a página do pager.
  */
 enum class Separador(val rotulo: String, val icone: ImageVector) {
-    Treino("Treino", IconesBigorna.Treino),
+    Treinos("Treinos", IconesBigorna.Treinos),
     Rotinas("Rotinas", IconesBigorna.Rotinas),
     Historico("Histórico", IconesBigorna.Historico),
     Progresso("Progresso", IconesBigorna.Progresso),
@@ -20,7 +20,7 @@ enum class Separador(val rotulo: String, val icone: ImageVector) {
     /** Rota principal deste separador. */
     val rota: Rota
         get() = when (this) {
-            Treino -> Rota.Treino
+            Treinos -> Rota.Treinos
             Rotinas -> Rota.Rotinas
             Historico -> Rota.Historico
             Progresso -> Rota.Progresso
@@ -40,15 +40,16 @@ sealed interface Rota {
     /** Texto estável que identifica a rota (também serve de chave de estado). */
     val codigo: String
 
-    /** Separador realçado na barra de baixo (null = nenhum: Definições, Perfil, Contas, Bem-vindo). */
+    /** Separador realçado na barra de baixo (null = nenhum: treino em curso, Definições, Perfil, Contas, Bem-vindo). */
     val separador: Separador?
 
     /** true nas cinco secções principais. */
     val principal: Boolean get() = false
 
     // Secções principais
-    data object Treino : Rota {
-        override val codigo = "treino"; override val separador = Separador.Treino; override val principal = true
+    /** Os treinos de toda a gente, do mais recente para o mais antigo. */
+    data object Treinos : Rota {
+        override val codigo = "treinos"; override val separador = Separador.Treinos; override val principal = true
     }
     data object Rotinas : Rota {
         override val codigo = "rotinas"; override val separador = Separador.Rotinas; override val principal = true
@@ -64,6 +65,15 @@ sealed interface Rota {
     }
 
     // Detalhe
+    /** Treino em curso ou edição de um treino passado. Abre-se ao começar um treino ou pela faixa. Fallback: Rotinas. */
+    data object Treino : Rota {
+        override val codigo = "treino"; override val separador: Separador? = null
+    }
+    /** Treino de outra conta (só ver). Fallback: Treinos. */
+    data class TreinoDeOutro(val pessoa: Long, val id: String) : Rota {
+        override val codigo get() = "amigo/$pessoa/$id"
+        override val separador get() = Separador.Treinos
+    }
     /** Editor de rotina; [id] null = nova rotina. Fallback do "Voltar": Rotinas. */
     data class RotinaEditor(val id: String?) : Rota {
         override val codigo get() = if (id == null) "rotina/nova" else "rotina/$id"
@@ -97,11 +107,14 @@ sealed interface Rota {
     }
 
     companion object {
-        /** Inverso de [codigo]. Rotas desconhecidas → [Treino] (como a web). */
+        /** Inverso de [codigo]. Rotas desconhecidas → [Rotinas] (como a web). */
         fun de(codigo: String): Rota {
             val (base, resto) = codigo.substringBefore('/') to codigo.substringAfter('/', "")
             return when (base) {
                 "treino" -> Treino
+                "treinos" -> Treinos
+                "amigo" -> resto.substringBefore('/').toLongOrNull()
+                    ?.let { p -> TreinoDeOutro(p, resto.substringAfter('/', "")) } ?: Treinos
                 "rotinas" -> Rotinas
                 "historico" -> Historico
                 "progresso" -> Progresso
@@ -114,7 +127,7 @@ sealed interface Rota {
                 "perfil" -> Perfil
                 "contas" -> Contas
                 "bemvindo" -> BemVindo
-                else -> Treino
+                else -> Rotinas
             }
         }
 
@@ -125,7 +138,8 @@ sealed interface Rota {
             is ExercicioDetalhe -> Exercicios
             Medidas -> Progresso
             Perfil, Contas -> Definicoes
-            else -> Treino
+            is TreinoDeOutro -> Treinos
+            else -> Rotinas
         }
     }
 }

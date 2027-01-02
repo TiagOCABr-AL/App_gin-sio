@@ -34,7 +34,7 @@ import pt.bigorna.app.ui.AppViewModel
 import pt.bigorna.app.ui.nav.EcrasBigorna
 import pt.bigorna.app.ui.EcrasReais
 import pt.bigorna.app.ui.nav.Raiz
-import pt.bigorna.app.ui.nav.Separador
+import pt.bigorna.app.ui.nav.Rota
 import pt.bigorna.app.ui.tema.BigornaTema
 import pt.bigorna.app.ui.tema.fundoBigorna
 import pt.bigorna.app.ui.tema.temaEscuro
@@ -99,11 +99,11 @@ class MainActivity : ComponentActivity() {
         tratarIntent(intent)
     }
 
-    /** Notificações do descanso (`EXTRA_ABRIR = treino`) abrem o separador Treino. */
+    /** Notificações do descanso (`EXTRA_ABRIR = treino`) abrem o treino em curso. */
     private fun tratarIntent(intent: Intent?) {
         if (intent?.getStringExtra(DescansoServico.EXTRA_ABRIR) == DescansoServico.ABRIR_TREINO) {
             intent.removeExtra(DescansoServico.EXTRA_ABRIR)
-            if (vm.sessao.value !is Sessao.SemSessao) vm.nav.irPara(Separador.Treino)
+            if (vm.sessao.value !is Sessao.SemSessao) vm.nav.abrir(Rota.Treino)
         }
     }
 

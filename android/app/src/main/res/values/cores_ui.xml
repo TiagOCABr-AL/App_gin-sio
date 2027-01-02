@@ -2,7 +2,6 @@
 <resources>
     <!-- Fundo da janela antes de o Compose desenhar (bg do tema claro; ver values-night). -->
     <color name="bigorna_fundo">#F6F3EE</color>
-    <!-- Ecrã de arranque e fundo do ícone (manifest theme_color/background_color da web). -->
+    <!-- Ecrã de arranque (manifest theme_color/background_color da web). -->
     <color name="bigorna_arranque">#121110</color>
-    <color name="ic_launcher_background">#121110</color>
 </resources>

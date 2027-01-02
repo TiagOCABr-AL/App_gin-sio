@@ -34,9 +34,12 @@ object IconesBigorna {
             )
             .build()
 
-    /** Separador Treino: haltere feito de retângulos. */
-    val Treino: ImageVector by lazy {
-        preenchido("Treino", "M3 10h2v4H3zM19 10h2v4h-2zM6 7h3v10H6zM15 7h3v10h-3zM9 11h6v2H9z")
+    /** Separador Treinos (os de toda a gente): duas pessoas. */
+    val Treinos: ImageVector by lazy {
+        preenchido(
+            "Treinos",
+            "M9 5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM2.5 19v-1.5c0-2.3 3.2-3.8 6.5-3.8s6.5 1.500 6.5 3.800V19zM16 5.300a3.300 3.300 0 1 1 0 6.400 5 5 0 0 0 0-6.400zM17.300 14c2.400.4 4.200 1.600 4.200 3.500V19h-4v-1.500c0-1.400-.4-2.600-1.300-3.500z",
+        )
     }
 
     /** Separador Rotinas: 4 barras de comprimento decrescente. */

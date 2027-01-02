@@ -39,11 +39,11 @@ import pt.bigorna.app.ui.tema.Circulo
 import pt.bigorna.app.ui.tema.Cromo
 import pt.bigorna.app.ui.tema.Duracoes
 
-/** Etiqueta dourada "PR" (célula "Anterior" da série recorde): Mono 500 10/16, #1B1916 sobre ouro, 6 dp à esquerda. */
+/** Etiqueta dourada "PR" (série recorde; "2 PR" nos cartões de treino): Mono 500 10/16, #1B1916 sobre ouro, 6 dp à esquerda. */
 @Composable
-fun EtiquetaPR(modifier: Modifier = Modifier) {
+fun EtiquetaPR(modifier: Modifier = Modifier, texto: String = "PR") {
     Text(
-        "PR",
+        texto,
         style = Bigorna.letra.monoChip,
         color = Cromo.sobreOuro,
         modifier = modifier
@@ -61,37 +61,6 @@ fun PontoVivo(modifier: Modifier = Modifier, cor: Color = Bigorna.cores.acc) {
 
 /** Letra do superset pelo índice (0 → "A"). */
 fun letraSuperset(indice: Int): Char = 'A' + (indice.coerceAtLeast(0) % 26)
-
-/**
- * Barra de superset (spec §5.9): 3 dp à esquerda na cor do superset [indice] (0 = A); null = sem barra.
- * O conteúdo deve ter 12 dp de recuo extra (a barra não ocupa espaço no layout).
- * Para obter só a cor: `Bigorna.cores.superset(indice)`; a letra: [letraSuperset].
- */
-@Composable
-fun Modifier.barraSuperset(indice: Int?): Modifier =
-    if (indice == null) this else this.barraEsquerda(Bigorna.cores.superset(indice))
-
-/**
- * Linha "01 · Superset A" por cima do nome do exercício (Mono 500 12): número em acc com 2 dígitos, "· " em sub,
- * "Superset A" na cor do superset.
- *
- * @param numero posição do exercício (1-based).
- * @param superset índice do superset (0 = A) ou null se não estiver em superset.
- */
-@Composable
-fun EtiquetaExercicio(numero: Int, superset: Int?, modifier: Modifier = Modifier) {
-    val c = Bigorna.cores
-    val texto = remember(numero, superset, c) {
-        buildAnnotatedString {
-            withStyle(SpanStyle(color = c.acc)) { append(numero.toString().padStart(2, '0')) }
-            if (superset != null) {
-                withStyle(SpanStyle(color = c.sub)) { append(" · ") }
-                withStyle(SpanStyle(color = c.superset(superset))) { append("Superset ${letraSuperset(superset)}") }
-            }
-        }
-    }
-    Text(texto, style = Bigorna.letra.monoEtiqueta, modifier = modifier)
-}
 
 /**
  * Chip tocável (filtros, escolhas rápidas): 32 dp, contorno linha, Plex Sans 14; [selecionado] → fundo accF,
@@ -190,8 +159,6 @@ private fun PreEtiquetas() = BigornaTema(escuro = true) {
             Text("24 kg × 9", style = Bigorna.letra.monoAnterior, color = Bigorna.cores.sub)
             EtiquetaPR()
         }
-        EtiquetaExercicio(1, superset = 0)
-        EtiquetaExercicio(3, superset = 1)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("Peito", true, {})
             Chip("Costas", false, {})

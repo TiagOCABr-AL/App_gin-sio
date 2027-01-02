@@ -53,12 +53,13 @@ app/src/main/java/pt/bigorna/app/
   dados/Contentor.kt         injeção manual: ContasServidor + RepositorioSync (ficheiros em filesDir/bigorna)
   servico/                   Descanso (temporizador + notificação + alarme), Avisos (som, vibração),
                              Tailscale (ligar a VPN: ação com.tailscale.ipn.CONNECT_VPN)
-  ui/tema/                   cores claro/escuro + cor de destaque, tipografia (fontes), formas, grão
+  ui/tema/                   cores claro/escuro + cor de destaque, tipografia (fontes), formas, grão e veios do fundo
   ui/comp/                   componentes partilhados (botões, cabeçalho com barra, folhas/diálogos, campos,
                              menus •••, aviso/toast, gráfico de linhas, gráfico de barras, ícones)
   ui/nav/                    Navegacao (rotas + pilha "Rotinas é a base"), Raiz (barra de baixo, deslizar
                              entre secções, faixa "treino em curso", barra de descanso, aviso de recorde)
-  ui/treino/                 Treinar, treino em curso / edição de treino passado, terminar
+  ui/treino/                 treino em curso / edição de treino passado (ecrã de detalhe), terminar
+  ui/treinos/                menu Treinos: os treinos de todas as contas que partilham
   ui/rotinas/                lista, ordenar, editor
   ui/exercicios/             lista, seletor, formulário, detalhe/progresso do exercício
   ui/historico/              lista e detalhe
