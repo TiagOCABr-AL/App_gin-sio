@@ -1,6 +1,6 @@
 # Protocolo de sincronização (app Android ↔ servidor de casa)
 
-O servidor continua a ser `server.py` (Python stdlib + SQLite) no portátil, acessível pelo Tailscale
+O servidor (`rust/servidor`, com `server.py` de reserva; SQLite) está no portátil, acessível pelo Tailscale
 (`tailscale serve` → `https://bxtjservidor.<tailnet>.ts.net`) ou na rede de casa (`http://192.168.1.122`).
 A app web antiga continua a funcionar (endpoints atuais mantêm-se).
 
@@ -13,7 +13,7 @@ A app web antiga continua a funcionar (endpoints atuais mantêm-se).
 - **Cursor `seq`**: contador monotónico **por utilizador** no servidor; cada documento gravado recebe o próximo
   `seq`. Pull incremental = "dá-me tudo com `seq > desde`".
 - **Ao vivo**: canal SSE `GET /api/eventos` emite o `seq` atual sempre que algo muda para aquele utilizador;
-  a app faz logo uma sincronização.
+  a app faz logo uma sincronização. O servidor em Rust manda os próprios documentos, se a app os pedir (ver em baixo).
 
 ## Coleções
 `rotinas`, `treinos`, `exercicios`, `medidas`, `definicoes` (ids `geral`, `notas-ex`) e **`estado`**
@@ -73,6 +73,19 @@ Resposta 200:
 - Ao ligar envia `data: {"seq": N}\n\n`; depois envia de novo sempre que o `seq` do utilizador muda;
   a cada 25 s envia `: ping\n\n` (mantém a ligação viva através do proxy do Tailscale).
 - A app reconecta com espera exponencial (1 s → 30 s) e faz sempre `/api/sync` ao (re)ligar.
+
+## Sincronização numa só viagem (servidor em Rust)
+Tudo opcional: o servidor de reserva ignora estes parâmetros e a app funciona na mesma, com mais um pedido por alteração.
+
+- `GET /api/eventos?dados=1&desde=N&disp=ID`: os eventos trazem o que mudou, na forma de `mudancas` de `/api/sync`:
+  `{"seq": 1291, "desde": 1290, "mudancas": [...]}`. `desde` = contador antes da alteração. A app só aplica o evento se já
+  tiver tudo até `desde`; senão, sincroniza. O primeiro evento traz o que falta a partir de `desde=N`.
+  Alterações muito grandes (mais de 200 documentos ou 256 KB) vêm só como `{"seq": N}`.
+- `ID` identifica a app aberta (novo a cada arranque) e vai também no cabeçalho `X-Dispositivo` dos pedidos. Do que essa
+  app gravou, o canal só lhe diz `{"seq": N, "desde": A, "proprio": true}`: a confirmação vem na resposta ao pedido dela.
+- `"eco": false` em `/api/sync`: os documentos que o pedido gravou voltam só como
+  `"confirmadas": [{"colecao", "id", "ts", "seq"}]`, sem os dados. `mudancas` traz o resto, como sempre.
+- `GET /api/dados` e as gravações da app web devolvem também `"seq"`.
 
 ## Outros endpoints usados pela app
 Iguais aos atuais (§3.4 da spec 01), com Bearer: `GET /api/conta`, `PUT /api/perfil`, `POST /api/sair`,

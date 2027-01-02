@@ -1,7 +1,7 @@
 # BIGorna Android — arquitetura
 
 App Android nativa (Kotlin + Jetpack Compose + Material 3) que substitui a app web BIGorna.
-Os dados vivem no **servidor de casa** (`server.py`, o mesmo da app web, acessível pelo Tailscale ou na rede de
+Os dados vivem no **servidor de casa** (o mesmo da app web, acessível pelo Tailscale ou na rede de
 casa) e numa **cópia local** no telemóvel: a app funciona sem rede e sincroniza em tempo real entre dispositivos.
 As contas são as do servidor (nome de utilizador + palavra-passe, sessão por token). Protocolo: `docs/PROTOCOLO.md`.
 
@@ -12,10 +12,21 @@ Especificações de origem (extraídas da app web, verbatim): `docs/spec/01-dado
 
 | módulo | o quê | depende de |
 |---|---|---|
-| `:core` | Kotlin puro (JVM, sem Android): modelos, biblioteca de exercícios, regras (volume, recordes, supersets, treino em curso, sobrecarga, aquecimento), estatísticas, importação Hevy, CSV, cópias JSON, **sincronização com o servidor** (`sync/`). Testado com JUnit 5 (`./gradlew :core:test`). | coroutines, serialization |
+| `:core` | Kotlin puro (JVM, sem Android), por cima da lógica em Rust (ver a seguir): modelos, biblioteca de exercícios, regras (volume, recordes, supersets, treino em curso, sobrecarga, aquecimento), estatísticas, importação Hevy, CSV, cópias JSON, **sincronização com o servidor** (`sync/`). Testado com JUnit 5 (`./gradlew :core:test`). | coroutines, serialization |
 | `:app` | Android: contentor (liga o `sync/` ao Android), serviços (descanso, notificações, Tailscale), ViewModels, UI Compose. | `:core`, AndroidX, Compose |
 
 Regra: **toda a lógica que não precisa de Android vive no `:core`** e tem testes. A UI só desenha e chama funções.
+
+## Lógica em Rust
+
+As contas e as regras estão em `../rust/nucleo` (sem ecrãs, rede nem relógio próprios). O Kotlin do `:core` mantém as
+mesmas classes e funções, mas chama o Rust por `core/nativo`: uma só função nativa (`Nativo.chamar`), com um número de
+operação e os argumentos num formato binário simples (`Codec.kt` ↔ `codec.rs`/`modelo.rs`; operações em
+`rust/android/src/ops.rs`). O que é caro de construir (histórico analisado, catálogo, dados da conta) fica do lado do Rust
+e o Kotlin guarda só uma `Alca`. Em Kotlin ficam os modelos, a rede, as contas, os tempos e as mudanças simples de um campo.
+
+- Testes: `./gradlew :core:test` compila o Rust para o computador (precisa de `cargo`).
+- Telemóvel: bibliotecas já compiladas em `app/src/main/jniLibs`. Depois de mudar o Rust: `rust/compilar-android.sh`.
 
 ## Pacotes
 
@@ -112,7 +123,7 @@ tombstones, cursor `seq` por utilizador, `POST /api/sync`, eventos `GET /api/eve
 |---|---|
 | `Transporte` / `HttpTransporte` | JSON sobre `HttpURLConnection` (Bearer, tempos limite, `{"erro"}` → exceção pt-PT; sem rede → "Sem ligação ao servidor"; 401 → `SessaoExpirada`) e leitor SSE cancelável (tempo de leitura 60 s > ping de 25 s). |
 | `ContasServidor : Contas` | entrar/registar com `"cliente":"android"` → token; sessão guardada (`sessao.json`) para abrir sem rede; 401 → ecrã de entrada com "Sessão expirada" (dados e fila ficam); sair → envia pendentes, `POST /api/sair`, apaga dados locais; entrar noutra conta apaga os dados da anterior. |
-| `RepositorioSync : Repositorio` | local primeiro: estado = base confirmada ⊕ fila de envio (uma entrada por documento, a mais recente). Envia/recebe em blocos de ≤ 2000; o eco confirma, `rejeitadas` recusa. Treino em curso: enviado 400 ms depois do último toque; terminar = treino + apagar ativo (+ rotina) com o mesmo `ts`. Notas fixas: só as chaves alteradas, juntas à versão do servidor. Ao vivo em primeiro plano (SSE; espera 1 s → 30 s; sem rede liga o Tailscale no máx. 1×/min e tenta logo de novo). |
+| `RepositorioSync : Repositorio` | sessão, rede e tempos; os dados, a fila e as regras estão no `Motor` (Rust, `rust/nucleo/src/sinc`). Local primeiro: estado = base confirmada ⊕ fila de envio (uma entrada por documento, a mais recente). Envia/recebe em blocos de ≤ 2000; `confirmadas` (ou o eco) confirma, `rejeitadas` recusa. Treino em curso: o 1.º toque segue logo e os seguintes juntam-se, um envio a cada 100 ms; terminar = treino + apagar ativo (+ rotina) com o mesmo `ts`. Notas fixas: só as chaves alteradas, juntas à versão do servidor. Ao vivo em primeiro plano (SSE com os documentos: aplica sem mais pedidos; espera 1 s → 30 s; sem rede liga o Tailscale no máx. 1×/min e tenta logo de novo). |
 | `ArmazemFicheiros` | `base.jsonl` (compactada de vez em quando) + `diario.jsonl` (acrescentos baratos a cada sincronização) + `pendentes.json`; escrita atómica (temporário + fsync + mudança de nome); gravações agrupadas (300 ms) e imediatas ao ir para segundo plano. |
 
 Garantias: nenhuma alteração local se perde (fila em disco antes de qualquer envio; a ordem das gravações tolera
