@@ -198,6 +198,8 @@ data class Conta(
     /** ms */
     val criado: Long,
     val perfil: Perfil = Perfil(),
+    /** As outras contas veem os treinos desta? null = o servidor ainda não tem a partilha. */
+    val partilha: Boolean? = null,
 )
 
 /** Linha da lista de contas (Definições → Contas, só admin). */

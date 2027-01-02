@@ -41,11 +41,12 @@ data class ContaGuardada(
     val admin: Boolean = false,
     val criado: Long = 0,
     val perfil: Perfil = Perfil(),
+    val partilha: Boolean? = null,
 ) {
-    fun paraConta(): Conta = Conta(uid = uid, nome = nome, admin = admin, criado = criado, perfil = perfil)
+    fun paraConta(): Conta = Conta(uid, nome, admin, criado, perfil, partilha)
 
     companion object {
-        fun de(c: Conta) = ContaGuardada(c.uid, c.nome, c.admin, c.criado, c.perfil)
+        fun de(c: Conta) = ContaGuardada(c.uid, c.nome, c.admin, c.criado, c.perfil, c.partilha)
     }
 }
 

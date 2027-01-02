@@ -30,6 +30,7 @@ class ServidorFalso(
     class Utilizador(val uid: Long, val nome: String, var senha: String, val admin: Boolean) {
         val docs = HashMap<Chave, Doc>()
         var seq = 0L
+        var partilha = true
     }
 
     @Volatile var offline = false
@@ -181,6 +182,7 @@ class ServidorFalso(
                 return buildJsonObject {
                     put("id", u.uid); put("nome", u.nome); put("admin", u.admin); put("criado", 1765000000.5)
                     put("perfil", buildJsonObject { put("altura", 170.0) })
+                    if (!semPartilha) put("partilha", u.partilha)
                 }
             }
             "POST /api/sair" -> {
@@ -195,13 +197,36 @@ class ServidorFalso(
                 outros.forEach { sessoes.remove(it) }
                 return buildJsonObject { put("ok", true); put("terminadas", outros.size) }
             }
+            "PUT /api/partilha" -> {
+                val u = quem(token)
+                u.partilha = Documentos.booleano(o?.get("ligada")) ?: throw ErroServidor(400, "Pedido inválido")
+                return buildJsonObject { put("ok", true); put("partilha", u.partilha) }
+            }
             "PUT /api/perfil" -> {
                 quem(token)
                 return buildJsonObject { put("ok", true); put("perfil", o ?: JsonObject(emptyMap())) }
             }
         }
+        if (metodo == "GET" && caminho.startsWith("/api/partilhados") && !semPartilha) return partilhados(quem(token), caminho)
         quem(token)
         throw ErroServidor(404, "Não encontrado")
+    }
+
+    /** Servidor de antes da partilha entre contas. */
+    var semPartilha = false
+
+    private fun partilhados(u: Utilizador, caminho: String): JsonObject {
+        fun arg(nome: String) = Regex("[?&]$nome=(\\d+)").find(caminho)?.groupValues?.get(1)?.toLong()
+        fun inicio(d: JsonObject) = Documentos.numero(d["inicio"]) ?: 0
+        val outros = utilizadores.values.filter { it.uid != u.uid && it.partilha }
+        val todos = outros.flatMap { o -> o.docs.filter { it.key.colecao == "treinos" && !it.value.apagado }.values.map { o.uid to it.dados!! } }
+            .filter { (_, d) -> inicio(d) < (arg("antes") ?: Long.MAX_VALUE) }.sortedByDescending { inicio(it.second) }
+        val n = arg("n")!!.toInt()
+        return buildJsonObject {
+            put("pessoas", buildJsonArray { outros.forEach { add(buildJsonObject { put("id", it.uid); put("nome", it.nome) }) } })
+            put("treinos", buildJsonArray { todos.take(n).forEach { (uid, d) -> add(JsonObject(d + ("pessoa" to JsonPrimitive(uid)))) } })
+            put("mais", todos.size > n)
+        }
     }
 
     private fun sync(u: Utilizador, corpo: JsonObject, dispositivo: String?): JsonObject {

@@ -264,16 +264,25 @@ class ContasServidor(
         val corpo = JsonBigorna.encodeToString(Perfil.serializer(), p)
         val r = pedirComSessao("PUT", "/api/perfil", corpo)
         val perfil = ((r as? JsonObject)?.get("perfil") as? JsonObject)?.let { lerPerfil(it) } ?: p
-        mutex.withLock {
-            val s = _sessao.value
-            if (s is Sessao.Ativa) {
-                val c = s.conta.copy(perfil = perfil)
-                guardada = guardada.copy(conta = ContaGuardada.de(c))
-                gravar()
-                _sessao.value = Sessao.Ativa(c)
-            }
-        }
+        mudarConta { it.copy(perfil = perfil) }
         perfil
+    }
+
+    override suspend fun mudarPartilha(ligada: Boolean): Result<Unit> = tentar {
+        val r = pedirComSessao("PUT", "/api/partilha", buildJsonObject { put("ligada", ligada) }.toString())
+        val ficou = Documentos.booleano((r as? JsonObject)?.get("partilha")) ?: ligada
+        mudarConta { it.copy(partilha = ficou) }
+    }
+
+    /** Muda a conta da sessão atual, em memória e no ficheiro. */
+    private suspend fun mudarConta(mudar: (Conta) -> Conta) = mutex.withLock {
+        val s = _sessao.value
+        if (s is Sessao.Ativa) {
+            val c = mudar(s.conta)
+            guardada = guardada.copy(conta = ContaGuardada.de(c))
+            gravar()
+            _sessao.value = Sessao.Ativa(c)
+        }
     }
 
     override suspend fun estadoRegistos(): Result<EstadoRegistos> = tentar(semSessao = true) {
@@ -341,7 +350,7 @@ class ContasServidor(
         transporte.pedir(metodo, caminho, corpo, null)
 
     /** Pedido com a sessão atual; 401 → [expirar]. */
-    private suspend fun pedirComSessao(metodo: String, caminho: String, corpo: String?): JsonElement {
+    suspend fun pedirComSessao(metodo: String, caminho: String, corpo: String?): JsonElement {
         val tok = token ?: throw SessaoExpirada()
         try {
             return transporte.pedir(metodo, caminho, corpo, tok)
@@ -412,6 +421,7 @@ class ContasServidor(
                 admin = Documentos.booleano(o["admin"]) ?: false,
                 criado = segundosParaMs(o["criado"]) ?: 0L,
                 perfil = (o["perfil"] as? JsonObject)?.let { lerPerfil(it) } ?: Perfil(),
+                partilha = Documentos.booleano(o["partilha"]),
             )
         }
     }

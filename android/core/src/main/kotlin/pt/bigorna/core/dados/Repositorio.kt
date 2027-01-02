@@ -118,6 +118,8 @@ interface Contas {
     /** Apaga a conta e todos os dados. A conta principal não pode ser apagada. */
     suspend fun apagarConta(senha: String): Result<Unit>
     suspend fun gravarPerfil(p: Perfil): Result<Perfil>
+    /** Mostra ([ligada]) ou esconde às outras contas os treinos desta. */
+    suspend fun mudarPartilha(ligada: Boolean): Result<Unit>
 
     /** Registo aberto a novas contas? (Também indica se ainda não há nenhuma conta.) */
     suspend fun estadoRegistos(): Result<EstadoRegistos>
