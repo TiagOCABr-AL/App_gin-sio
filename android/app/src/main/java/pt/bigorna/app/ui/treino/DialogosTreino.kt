@@ -43,6 +43,7 @@ import pt.bigorna.app.ui.comp.CampoTexto
 import pt.bigorna.app.ui.comp.FolhaBigorna
 import pt.bigorna.app.ui.comp.RodapeFolha
 import pt.bigorna.app.ui.comp.Rotulo
+import pt.bigorna.app.ui.progresso.colunas
 import pt.bigorna.app.ui.tema.Bigorna
 import pt.bigorna.core.util.Constantes
 import pt.bigorna.core.util.Num
@@ -56,19 +57,25 @@ import java.time.ZoneOffset
 @Immutable
 internal data class Numero(val valor: String, val rotulo: String, val unidade: String? = null, val cor: Color? = null)
 
+/** Largura aproximada de um número, em sp: a letra do valor é de largura fixa (0,6 em), a do rótulo anda pelos 6,8. */
+private fun Numero.largura() = maxOf(valor.length * 13.2f + (unidade?.let { (it.length + 1) * 7.3f } ?: 0f), rotulo.length * 6.8f)
+
 /**
  * Linha de números (`.resumo-vivo`): valor Mono 500 22 (unidade 0,55 em sub), rótulo 13 sp sub, separadores
- * verticais de 1 dp.
+ * verticais de 1 dp. Os números compridos ("1038,5 kg") cabem sempre: ver [colunas].
  */
 @Composable
 internal fun LinhaNumeros(numeros: List<Numero>, modifier: Modifier = Modifier) {
     val c = Bigorna.cores
+    // Margens do ecrã (16 de cada lado) e da caixa do resumo (12 de cada lado).
+    val col = colunas(numeros.map { it.largura() }, margens = 56f)
+    val estilo = Bigorna.letra.monoRelogio.let { it.copy(fontSize = it.fontSize * col.escala) }
     Row(modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
         numeros.forEachIndexed { k, n ->
             if (k > 0) {
                 Box(Modifier.padding(vertical = 2.dp).width(1.dp).fillMaxHeight().background(c.linha))
             }
-            Column(Modifier.weight(1f).padding(start = if (k > 0) 12.dp else 0.dp, end = 8.dp)) {
+            Column(Modifier.weight(col.pesos[k]).padding(start = if (k > 0) 12.dp else 0.dp, end = 8.dp)) {
                 val texto = remember(n, c) {
                     buildAnnotatedString {
                         withStyle(SpanStyle(color = n.cor ?: c.ink)) { append(n.valor) }
@@ -79,7 +86,7 @@ internal fun LinhaNumeros(numeros: List<Numero>, modifier: Modifier = Modifier) 
                         }
                     }
                 }
-                Text(texto, style = Bigorna.letra.monoRelogio, maxLines = 1)
+                Text(texto, style = estilo, maxLines = 1, softWrap = false)
                 Text(n.rotulo, style = Bigorna.tipo.bodySmall, color = c.sub)
             }
         }

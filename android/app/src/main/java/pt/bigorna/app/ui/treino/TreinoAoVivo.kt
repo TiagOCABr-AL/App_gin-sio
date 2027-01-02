@@ -177,13 +177,14 @@ internal fun TreinoAoVivo(args: ArgsEcra, tvm: TreinoViewModel) {
         ) {
             item("nome", contentType = "nome") { NomeTreino(tvm) }
             if (edicao) item("edicao", contentType = "edicao") { CamposEdicao(tvm, onInicio = { modal = Modal.Inicio }) }
-            item("resumo", contentType = "resumo") {
-                val r = estado?.resumo
+            // Até o treino estar calculado (um instante, ao abrir a app) só aparece o nome: sem isto via-se um treino a zeros.
+            if (estado != null) item("resumo", contentType = "resumo") {
+                val r = estado.resumo
                 LinhaNumeros(
                     listOf(
-                        Numero(Num.fmtKg(r?.volume ?: 0.0), "volume", unidade = "kg"),
-                        Numero((r?.seriesFeitas ?: 0).toString(), "séries feitas"),
-                        Numero((r?.exercicios ?: 0).toString(), "exercícios"),
+                        Numero(Num.fmtKg(r.volume), "volume", unidade = "kg"),
+                        Numero(r.seriesFeitas.toString(), "séries feitas"),
+                        Numero(r.exercicios.toString(), "exercícios"),
                     ),
                     Modifier.padding(top = 16.dp).caixaResumo(),
                 )
@@ -230,7 +231,7 @@ internal fun TreinoAoVivo(args: ArgsEcra, tvm: TreinoViewModel) {
                     is ItemTreino.Pe -> PeExercicio(item, onAdicionar = { tvm.novaSerie(item.i) })
                 }
             }
-            item("rodape", contentType = "rodape") {
+            if (estado != null) item("rodape", contentType = "rodape") {
                 Column(Modifier.padding(top = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     BotaoPrimario("Adicionar exercício", { modal = Modal.Seletor(null) }, larga = true)
                     if (!edicao) BotaoPerigo("Descartar treino", { modal = Modal.Descartar }, larga = true)

@@ -17,6 +17,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -130,7 +131,8 @@ fun GraficoLinhas(
                     ultimoTexto,
                     estiloUltimo.copy(color = c.sup, drawStyle = Stroke(width = 3.dp.toPx(), join = StrokeJoin.Round)),
                 )
-                val ultimo = medidor.measure(ultimoTexto, estiloUltimo)
+                // Fill explícito: o medidor reaproveita o texto do halo e, sem isto, as letras também saíam a traço grosso.
+                val ultimo = medidor.measure(ultimoTexto, estiloUltimo.copy(drawStyle = Fill))
                 val traco = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                 val raio = 3.dp.toPx()
                 val raioRec = 5.dp.toPx()
