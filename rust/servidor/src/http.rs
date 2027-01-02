@@ -287,15 +287,16 @@ fn rever_canais(app: &App, uid: i64) {
 
 /// Grava numa transação e avisa logo os outros dispositivos, ainda com a vez de escrever na mão (os avisos saem
 /// pela ordem das gravações).
-fn gravar(app: &App, p: &Pedido, uid: i64, f: impl FnOnce(&mut Gravacao) -> Result<(), R>) -> Result<(), R> {
+fn gravar(app: &App, p: &Pedido, uid: i64, f: impl FnOnce(&mut Gravacao) -> Result<(), R>) -> Result<R, R> {
     let mut con = app.bd.escrita();
     let mut g = Gravacao::nova(&mut con, uid)?;
     f(&mut g)?;
+    let seq = g.seq();
     if let Some(a) = g.terminar(p.dispositivo.clone())? {
         app.canal.avisar(uid, &a);
         app.sujo.store(true, std::sync::atomic::Ordering::Relaxed);
     }
-    Ok(())
+    Ok(R::texto(200, format!("{{\"ok\":true,\"seq\":{seq}}}")))
 }
 
 // =====================================================================================================
@@ -479,8 +480,7 @@ fn enviar(app: &App, p: &Pedido, partes: &[&str], corpo: Option<Bytes>) -> Resul
             Ok(R::ok().com(header::SET_COOKIE, p.biscoito("", 0)))
         }
         ["importar"] => {
-            gravar(app, p, eu.id, |g| g.importar(&eu.nome, &corpo).map_err(|e| R::erro(400, e)))?;
-            Ok(R::ok())
+            gravar(app, p, eu.id, |g| g.importar(&eu.nome, &corpo).map_err(|e| R::erro(400, e)))
         }
         // ----- só para a conta principal -----
         ["contas", id, "senha"] if eu.admin && numero(id) => {
@@ -565,8 +565,7 @@ fn substituir(app: &App, p: &Pedido, partes: &[&str], eu: Conta, corpo: Value) -
                 Value::Object(o) => Some(o),
                 _ => return Err(R::erro(400, "Formato inválido")),
             };
-            gravar(app, p, eu.id, |g| Ok(g.gravar_ativo(doc.as_ref())?))?;
-            Ok(R::ok())
+            gravar(app, p, eu.id, |g| Ok(g.gravar_ativo(doc.as_ref())?))
         }
         ["perfil"] => {
             let perfil = contas::limpar_perfil(&corpo).ok_or_else(|| R::erro(400, "Perfil inválido"))?;
@@ -581,8 +580,7 @@ fn substituir(app: &App, p: &Pedido, partes: &[&str], eu: Conta, corpo: Value) -
         [c, id] if id_valido(id) => {
             let c = colecao(c).ok_or_else(R::nao_encontrado)?;
             let Value::Object(doc) = corpo else { return Err(R::erro(400, "Formato inválido")) };
-            gravar(app, p, eu.id, |g| Ok(g.gravar(c, id, doc)?))?;
-            Ok(R::ok())
+            gravar(app, p, eu.id, |g| Ok(g.gravar(c, id, doc)?))
         }
         _ => Err(R::nao_encontrado()),
     }
@@ -591,7 +589,7 @@ fn substituir(app: &App, p: &Pedido, partes: &[&str], eu: Conta, corpo: Value) -
 fn remover(app: &App, p: &Pedido, partes: &[&str]) -> Result<R, R> {
     let (eu, _) = autenticar(app, p)?;
     match partes {
-        ["ativo"] => gravar(app, p, eu.id, |g| Ok(g.gravar_ativo(None)?))?,
+        ["ativo"] => return gravar(app, p, eu.id, |g| Ok(g.gravar_ativo(None)?)),
         ["contas", id] if eu.admin && numero(id) => {
             let alvo: i64 = id.parse().unwrap_or(0);
             if alvo == eu.id || contas::conta(&app.bd.leitura(), alvo)?.is_none() {
@@ -602,7 +600,7 @@ fn remover(app: &App, p: &Pedido, partes: &[&str]) -> Result<R, R> {
         }
         [c, id] if id_valido(id) => {
             let c = colecao(c).ok_or_else(R::nao_encontrado)?;
-            gravar(app, p, eu.id, |g| Ok(g.apagar(c, id)?))?;
+            return gravar(app, p, eu.id, |g| Ok(g.apagar(c, id)?));
         }
         _ => return Err(R::nao_encontrado()),
     }
@@ -618,7 +616,7 @@ fn remover(app: &App, p: &Pedido, partes: &[&str]) -> Result<R, R> {
 /// Parâmetros opcionais (as apps antigas não os mandam e recebem só `{"seq": N}`):
 /// - `dados=1`: os eventos trazem também os documentos (`{"seq":N,"desde":A,"mudancas":[…]}`);
 /// - `desde=N`: até onde a app já tem; o primeiro evento traz o que falta;
-/// - `disp=ID`: este dispositivo; do que ele próprio gravar só recebe o contador.
+/// - `disp=ID`: este dispositivo; do que ele próprio gravar só recebe `{"seq":N,"desde":A,"proprio":true}`.
 fn eventos(app: Arc<App>, p: &Pedido) -> Resposta {
     let (eu, th) = match autenticar(&app, p) {
         Ok(x) => x,

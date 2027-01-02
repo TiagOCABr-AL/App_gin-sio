@@ -41,28 +41,27 @@ let edicao = null;   // cópia de um treino passado a ser editado
 let rotEd = null;    // cópia de uma rotina a ser editada
 let pendente = 0;
 
-async function api(metodo, caminho, corpo) {
-  const op = { method: metodo, headers: {} };
+async function api(metodo, caminho, corpo, opcoes) {
+  const op = { method: metodo, headers: { 'X-Dispositivo': JANELA }, ...opcoes };
   if (metodo !== 'GET') { op.headers['Content-Type'] = 'application/json'; op.body = JSON.stringify(corpo ?? null); }
-  const r = await fetch('/api/' + caminho, op);
+  const jaPedido = metodo === 'GET' && window.cedo?.[caminho]; // pedido feito no index.html, só para o arranque
+  if (jaPedido) delete cedo[caminho];
+  const r = await (jaPedido || fetch('/api/' + caminho, op));
   if (r.status === 401) { location.href = '/entrar.html'; throw new Error('sessão expirada'); }
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).erro || 'erro ' + r.status);
+  if (!r.ok) throw Object.assign(new Error((await r.json().catch(() => ({}))).erro || 'erro ' + r.status), { estado: r.status });
   return r.json();
 }
 async function guardar(metodo, caminho, corpo) {
-  pendente++;
-  try { return await api(metodo, caminho, corpo); }
+  const largar = reter(caminho);
+  let r;
+  try { return r = await api(metodo, caminho, corpo); }
   catch (e) { aviso('Não foi possível guardar: ' + e.message); throw e; }
-  finally { pendente--; }
-}
-let tAtivo;
-function guardarAtivo() {
-  clearTimeout(tAtivo);
-  pendente++;
-  tAtivo = setTimeout(() => { pendente--; guardar('PUT', 'ativo', S.ativo).catch(() => {}); }, 500);
+  finally { largar(r?.seq); }
 }
 async function carregar() {
+  const n = nGravacoes;
   const [d, conta] = await Promise.all([api('GET', 'dados'), api('GET', 'conta')]);
+  if (n !== nGravacoes) return carregar(); // mexeram na aplicação enquanto isto vinha: a resposta já é antiga
   S.conta = conta;
   S.exercicios = d.exercicios; S.rotinas = d.rotinas; S.ativo = d.ativo;
   S.medidas = (d.medidas || []).sort((a, b) => a.data - b.data);
@@ -71,6 +70,132 @@ async function carregar() {
   S.treinos = d.treinos.sort((a, b) => b.inicio - a.inicio);
   ordenarRotinas();
   mapaEx = null;
+  vivo.seq = d.seq ?? null; vivo.adiadas.clear(); vivo.meus.clear();
+  ligarVivo();
+}
+
+// ---------- ao vivo: o que se grava noutro dispositivo aparece logo aqui ----------
+// O servidor manda cada mudança, com os dados, no momento em que é gravada. `seq` é até onde esta janela já tem.
+// O servidor de reserva (em Python) não manda os dados: aí fica a sincronização ao voltar à aplicação.
+const JANELA = uid(); // o que esta janela grava não lhe é devolvido
+const vivo = { seq: null, canal: null, espera: 0, tLigar: 0, tEscoar: 0, tCarregar: 0, adiadas: new Map(), aGravar: new Map(), meus: new Map() };
+let nGravacoes = 0;
+// Enquanto um documento está a ser gravado aqui, as mudanças dele que cheguem de fora esperam: no fim ganha a última
+// que o servidor gravou. Devolve a função a chamar quando a gravação termina.
+function reter(k) {
+  pendente++; nGravacoes++;
+  vivo.aGravar.set(k, (vivo.aGravar.get(k) || 0) + 1);
+  return seq => {
+    pendente--;
+    const n = vivo.aGravar.get(k) - 1;
+    if (n) vivo.aGravar.set(k, n); else vivo.aGravar.delete(k);
+    if (seq) vivo.meus.set(k, seq);
+    if (vivo.adiadas.size) setTimeout(escoar);
+  };
+}
+function ligarVivo() {
+  clearTimeout(vivo.tLigar); vivo.canal?.close(); vivo.canal = null;
+  if (vivo.seq == null || !window.EventSource) return;
+  const c = vivo.canal = new EventSource(`/api/eventos?dados=1&desde=${vivo.seq}&disp=${JANELA}`);
+  c.onmessage = ev => { if (c === vivo.canal) { vivo.espera = 0; receber(JSON.parse(ev.data)); } };
+  c.onerror = () => {
+    if (c !== vivo.canal) return;
+    c.close(); vivo.canal = null;
+    vivo.espera = Math.min(30000, (vivo.espera || 250) * 2);
+    vivo.tLigar = setTimeout(ligarVivo, vivo.espera);
+  };
+}
+function receber(e) {
+  if (e.desde > vivo.seq) return ligarVivo(); // falta alguma coisa pelo meio: pede a partir daqui
+  if (e.mudancas) {
+    for (const m of e.mudancas) vivo.adiadas.set(m.colecao === 'estado' ? m.id : m.colecao + '/' + m.id, m);
+    vivo.seq = e.seq; escoar();
+  } else if (e.proprio) vivo.seq = e.seq;
+  else if (e.seq !== vivo.seq) recarregar(); // mudou demasiada coisa (ex.: importar do Hevy)
+}
+// Há um menu aberto, um dedo no ecrã ou o "voltar" a meio: mexer agora no ecrã estragava o que a pessoa está a fazer.
+let dedo = 0;
+document.addEventListener('pointerdown', () => { dedo = Date.now() + 15000; }, true);
+for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => { dedo = Date.now() + 80; }, true);
+const ocupado = () => !!(fecharModal || esperaVoltar || Date.now() < dedo || document.querySelector('.pop-serie'));
+async function recarregar() {
+  clearTimeout(vivo.tCarregar);
+  if (pendente || ocupado()) { vivo.tCarregar = setTimeout(recarregar, 300); return; }
+  try { await carregar(); } catch { vivo.tCarregar = setTimeout(recarregar, 5000); return; }
+  redesenhar();
+}
+function escoar() {
+  clearTimeout(vivo.tEscoar);
+  if (ocupado()) { vivo.tEscoar = setTimeout(escoar, 100); return; }
+  let mudou = false;
+  for (const [k, m] of vivo.adiadas) {
+    if (vivo.aGravar.has(k)) continue;
+    vivo.adiadas.delete(k);
+    if (m.seq > (vivo.meus.get(k) || 0)) { aplicar(m); mudou = true; }
+  }
+  if (mudou) redesenhar();
+}
+function aplicar({ colecao, id, apagado, dados }) {
+  const doc = apagado ? null : dados;
+  if (colecao === 'estado') {
+    if (S.ativo && S.ativo.id !== doc?.id) pararDescanso();
+    S.ativo = doc;
+  } else if (colecao === 'definicoes') {
+    if (id === 'geral') { DEF = { ...DEF_BASE, ...doc }; aplicarDef(); }
+    else if (id === 'notas-ex') NOTAS = { ...doc?.notas };
+  } else if (S[colecao]) {
+    S[colecao] = S[colecao].filter(x => x.id !== id);
+    if (doc) S[colecao].push(doc);
+    if (colecao === 'treinos') S.treinos.sort((a, b) => b.inicio - a.inicio);
+    else if (colecao === 'medidas') S.medidas.sort((a, b) => a.data - b.data);
+    else if (colecao === 'rotinas') ordenarRotinas();
+    else mapaEx = null;
+  }
+}
+// Desenha outra vez o ecrã depois de uma mudança vinda de fora, sem tirar a pessoa do campo onde está a escrever.
+function redesenhar() {
+  const v = secaoAtual(), f = document.activeElement;
+  if (edicao || rotEd || ['rotina', 'perfil', 'bemvindo', 'contas'].includes(v)) return; // está a editar uma cópia
+  const campo = f && vista.contains(f) && f.matches('input:not([type=checkbox]):not([type=file]),textarea,select') ? f : null;
+  if (v === 'medidas' && [...vista.querySelectorAll('input,textarea')].some(x => x.value !== x.defaultValue)) return;
+  if (campo && !S.ativo) { campo.addEventListener('blur', () => setTimeout(redesenhar), { once: true }); return; }
+  const onde = campo && ['i', 's'].map(a => campo.closest(`[data-${a}]`)).filter(Boolean).map(x => x.dataset.i != null ? `[data-i="${x.dataset.i}"]` : `[data-s="${x.dataset.s}"]`).join(' ')
+    + ` ${campo.dataset.f ? `[data-f="${campo.dataset.f}"]` : `[data-c="${campo.dataset.c}"]`}`;
+  render();
+  const novo = onde && vista.querySelector(onde);
+  if (!novo) return;
+  const igual = campo.dataset.f ? num(novo.value) === num(campo.value) : novo.value === campo.value;
+  if (igual) novo.value = campo.value; // mantém o que está a meio (ex.: "82,")
+  novo.focus({ preventScroll: true });
+  if (igual) try { novo.setSelectionRange(campo.selectionStart, campo.selectionEnd); } catch { }
+}
+
+// O treino em curso segue assim que muda. Vai um pedido de cada vez, por ordem; o que mudar entretanto segue no próximo.
+const INTERVALO_ATIVO = 80, INSISTIR = 60000;
+let ativoSujo = false, aEnviarAtivo = false;
+const dormir = ms => new Promise(r => setTimeout(r, ms));
+function guardarAtivo() { ativoSujo = true; nGravacoes++; if (!aEnviarAtivo) enviarAtivo(); }
+async function enviarAtivo() {
+  aEnviarAtivo = true;
+  const largar = reter('ativo');
+  let seq, ultimo = 0, falhas = 0, desde = 0;
+  while (ativoSujo) {
+    await dormir(Math.max(0, ultimo + INTERVALO_ATIVO - Date.now()));
+    ativoSujo = false; ultimo = Date.now();
+    try {
+      const corpo = S.ativo;
+      const r = await api(corpo ? 'PUT' : 'DELETE', 'ativo', corpo, { keepalive: JSON.stringify(corpo).length < 20000 }); // segue mesmo que a janela feche
+      seq = r.seq; falhas = 0;
+    } catch (e) {
+      if (!falhas++) { desde = Date.now(); aviso('Não foi possível guardar: ' + e.message); }
+      // Falha de rede passageira: insiste durante um minuto. Mais do que isso, outro dispositivo pode já ter avançado.
+      if ((e.estado && e.estado < 500) || Date.now() - desde > INSISTIR) { ativoSujo = false; break; }
+      ativoSujo = true;
+      await dormir(Math.min(5000, 250 * 2 ** falhas));
+    }
+  }
+  aEnviarAtivo = false;
+  largar(seq);
 }
 
 // ---------- exercícios ----------
@@ -142,7 +267,7 @@ function mostrarRecorde(r) {
   clearTimeout(tRec); tRec = setTimeout(() => b.classList.remove('ver'), 5000);
 }
 // notas fixas por exercício (afinações da máquina, pega, dores), guardadas no servidor
-let NOTAS = {}, tNotas;
+let NOTAS = {};
 function notaFixa(exId) { return NOTAS[exId] || ''; }
 async function editarNotaFixa(exId) {
   const v = await modal(`<h2>Nota fixa</h2><p class="meta" style="margin:-4px 0 10px">${esc(ex(exId).nome)} · aparece sempre que fizeres este exercício</p>
@@ -151,7 +276,7 @@ async function editarNotaFixa(exId) {
     (c, f) => { setTimeout(() => $('#p-nota')?.focus(), 50); c.addEventListener('click', ev => { const b = ev.target.closest('[data-r]'); if (b) f(b.dataset.r === '1' ? $('#p-nota').value.trim() : b.dataset.r === 'x' ? '' : null); }); });
   if (v == null) return;
   if (v) NOTAS[exId] = v; else delete NOTAS[exId];
-  clearTimeout(tNotas); tNotas = setTimeout(() => guardar('PUT', 'definicoes/notas-ex', { id: 'notas-ex', notas: NOTAS }).catch(() => {}), 200);
+  guardar('PUT', 'definicoes/notas-ex', { id: 'notas-ex', notas: NOTAS }).catch(() => {});
   render();
 }
 const PIONES = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3-1-6zM12 13v7"/></svg>';
@@ -1044,8 +1169,12 @@ function aplicarDef() {
   gravarLocal('definicoes', JSON.stringify(DEF));
 }
 aplicarDef();
-let tDef;
-function mudarDef(k, v) { DEF[k] = v; aplicarDef(); clearTimeout(tDef); tDef = setTimeout(() => guardar('PUT', 'definicoes/geral', DEF).catch(() => {}), 400); }
+let tDef, largarDef = null;
+function mudarDef(k, v) {
+  DEF[k] = v; aplicarDef(); clearTimeout(tDef);
+  largarDef ??= reter('definicoes/geral');
+  tDef = setTimeout(() => { const l = largarDef; largarDef = null; guardar('PUT', 'definicoes/geral', DEF).catch(() => {}); l(); }, 150);
+}
 function vDefinicoes() {
   const p = pesoEm(Date.now());
   const caixa = (k, t, d) => `<label class="opcao"><input type="checkbox" data-def="${k}" ${DEF[k] ? 'checked' : ''}> <span>${t}${d ? `<span class="meta" style="display:block">${d}</span>` : ''}</span></label>`;
@@ -1386,7 +1515,7 @@ const A = {
   verEx: el => { ir('#exercicio/' + encodeURIComponent(T().exercicios[el.closest('[data-i]').dataset.i].exId)); },
   async descartar() {
     if (!await confirmar('Descartar este treino? O que registaste perde-se.', 'Descartar')) return;
-    S.ativo = null; pararDescanso(); clearTimeout(tAtivo); guardar('DELETE', 'ativo').catch(() => {}); render();
+    S.ativo = null; pararDescanso(); guardarAtivo(); render();
   },
   async terminar() {
     const t = S.ativo;
@@ -1436,7 +1565,7 @@ const A = {
       rot.exercicios = final.exercicios.map(e => { const old = rot.exercicios.find(x => x.exId === e.exId); return { exId: e.exId, series: e.series.filter(s => s.tipo !== 'A').length || e.series.length, reps: old?.reps ?? String(e.series.at(-1).reps ?? e.series.at(-1).seg ?? ''), kg: old?.kg ?? null, descanso: e.descanso, ss: e.ss || null }; });
       guardar('PUT', 'rotinas/' + rot.id, rot).catch(() => {});
     }
-    S.ativo = null; pararDescanso(); clearTimeout(tAtivo); guardar('DELETE', 'ativo').catch(() => {});
+    S.ativo = null; pararDescanso(); guardarAtivo();
     aviso(final.prs ? `Treino guardado, com ${final.prs} ${final.prs === 1 ? 'recorde' : 'recordes'}!` : 'Treino guardado');
     ir('#treinoH/' + final.id);
   },
@@ -1615,13 +1744,16 @@ vista.addEventListener('keydown', ev => {
   (cs[k + 1] || ev.target).focus();
 });
 
-// sincronizar quando se volta à aplicação (ex.: mudar do computador para o telemóvel)
+// ao voltar à aplicação o telemóvel pode ter cortado a ligação sem avisar: liga outra vez e recebe o que falta
 document.addEventListener('visibilitychange', async () => {
-  if (document.visibilityState !== 'visible' || pendente || edicao || rotEd || fecharModal) return;
+  if (document.visibilityState !== 'visible') return;
+  if (vivo.seq != null) return ligarVivo();
+  if (pendente || edicao || rotEd || fecharModal) return;
   const antes = JSON.stringify([S.ativo, S.treinos.length, S.rotinas, S.exercicios.length]);
   try { await carregar(); } catch { return; }
   if (JSON.stringify([S.ativo, S.treinos.length, S.rotinas, S.exercicios.length]) !== antes) render();
 });
+window.addEventListener('online', () => { if (vivo.seq != null) ligarVivo(); });
 
 carregar().then(render).catch(e => { vista.innerHTML = `<div class="cartao"><h2>Sem ligação ao servidor</h2><p>Confirma que o portátil está ligado e que estás na rede de casa.</p><p class="meta">${esc(e.message)}</p><button class="btn pri" onclick="location.reload()">Tentar outra vez</button></div>`; });
 }

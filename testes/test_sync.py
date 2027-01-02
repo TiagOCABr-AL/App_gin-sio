@@ -235,7 +235,7 @@ class TestTreinoEmCurso(ServidorTeste):
         self.assertEqual(r["mudancas"], [{"colecao": "estado", "id": "ativo", "ts": T0 + 1000, "apagado": True, "seq": 3}])
         self.assertEqual(r["seq"], 3)
         # e a app web também não o consegue ressuscitar com um PUT atrasado
-        self.assertEqual(web.pedido("PUT", "/api/ativo", {"id": "w5", "nome": "Pernas"})[:2], (200, {"ok": True}))
+        web.gravar("PUT", "/api/ativo", {"id": "w5", "nome": "Pernas"})
         self.assertIsNone(web.pedido("GET", "/api/dados")[1]["ativo"])
 
 
@@ -243,7 +243,7 @@ class TestAppWeb(ServidorTeste):
     def test_escritas_da_web_chegam_ao_sync(self):
         a = self.conta_android("kiko")
         web = self.entrar_web("kiko")
-        self.assertEqual(web.pedido("PUT", "/api/rotinas/r1", {"nome": "Web", "id": "x"})[:2], (200, {"ok": True}))
+        web.gravar("PUT", "/api/rotinas/r1", {"nome": "Web", "id": "x"})
         r = a.sync(0)
         m = por_id(r)[("rotinas", "r1")]
         self.assertEqual(m["dados"], {"nome": "Web", "id": "r1"})
@@ -297,7 +297,7 @@ class TestAppWeb(ServidorTeste):
         a.sync(0, [doc("treinos", "t1", T0, nome="velho")])
         pacote = {"formato": "treinos-v1", "treinos": [{"id": "t1", "nome": "importado"}, {"id": "t2"}, {"id": "mau id"}, 5],
                   "ativo": {"id": "zz"}}
-        self.assertEqual(web.pedido("POST", "/api/importar", pacote)[:2], (200, {"ok": True}))
+        web.gravar("POST", "/api/importar", pacote)
         r = a.sync(1)
         self.assertEqual([(m["id"], m["seq"]) for m in r["mudancas"]], [("t1", 2), ("t2", 3)])
         self.assertEqual(r["mudancas"][0]["dados"]["nome"], "importado")

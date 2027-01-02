@@ -55,6 +55,11 @@ pub fn evento_com_dados(desde: i64, seq: i64, mudancas: &str) -> Bytes {
     Bytes::from(format!("data: {{\"seq\":{seq},\"desde\":{desde},\"mudancas\":{mudancas}}}\n\n"))
 }
 
+/// Para o dispositivo que gravou: já tem os dados, só precisa de saber que foram gravados.
+pub fn evento_proprio(desde: i64, seq: i64) -> Bytes {
+    Bytes::from(format!("data: {{\"seq\":{seq},\"desde\":{desde},\"proprio\":true}}\n\n"))
+}
+
 impl Canal {
     fn d(&self) -> MutexGuard<'_, Dentro> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
@@ -99,12 +104,15 @@ impl Canal {
         let mut d = self.d();
         let Some(lista) = d.contas.get_mut(&uid) else { return };
         let simples = evento_simples(a.seq);
+        let proprio = evento_proprio(a.antes, a.seq);
         let completo = a.mudancas.as_deref().map(|m| evento_com_dados(a.antes, a.seq, m));
         lista.retain(|l| {
             let propria = a.origem.is_some() && l.dispositivo == a.origem;
             let ev = match &completo {
-                Some(c) if l.com_dados && !propria => c,
-                _ => &simples,
+                _ if !l.com_dados => &simples,
+                _ if propria => &proprio,
+                Some(c) => c,
+                None => &simples,
             };
             l.tx.try_send(ev.clone()).is_ok()
         });

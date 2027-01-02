@@ -87,6 +87,11 @@ impl<'c> Gravacao<'c> {
         Ok(Gravacao { tx, uid, antes, seq: antes, gravados: Vec::new(), bytes: 0 })
     }
 
+    /// O contador da conta, já com o que esta gravação mudou.
+    pub fn seq(&self) -> i64 {
+        self.seq
+    }
+
     /// (ts, apagado) da versão guardada.
     fn guardado(&self, t: &str, id: &str) -> Res<Option<(f64, bool)>> {
         self.tx

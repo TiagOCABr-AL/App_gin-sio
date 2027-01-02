@@ -108,6 +108,12 @@ class Cliente:
             j = bruto
         return r.status, j, r
 
+    def gravar(self, metodo, caminho, corpo=None):
+        """Escrita da app web: confirma que foi aceite (o servidor em Rust diz também o `seq`)."""
+        st, j, _ = self.pedido(metodo, caminho, corpo)
+        assert st == 200 and j["ok"] is True, (st, j)
+        return j
+
     def sync(self, desde=0, mudancas=None, esperado=200):
         st, j, _ = self.pedido("POST", "/api/sync", {"desde": desde, "mudancas": mudancas or []})
         assert st == esperado, (st, j)

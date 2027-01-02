@@ -30,13 +30,13 @@ class TestEventosComDados(ServidorTeste):
             self.assertEqual((e["desde"], e["seq"]), (1, 3))
             self.assertEqual([(m["colecao"], m["apagado"], m["seq"]) for m in e["mudancas"]], [("estado", False, 2), ("rotinas", True, 3)])
             # escritas da web: também com dados
-            web.pedido("PUT", "/api/medidas/m1", {"peso": 70.5})
+            self.assertEqual(web.pedido("PUT", "/api/medidas/m1", {"peso": 70.5})[1], {"ok": True, "seq": 4})
             self.assertTrue(ev.esperar_seq(4))
             self.assertEqual(ev.eventos()[2]["mudancas"][0]["dados"], {"peso": 70.5, "id": "m1"})
             # o que este dispositivo gravou só traz o contador
             b.pedido("POST", "/api/sync", {"desde": 4, "mudancas": [doc("rotinas", "r2", T0, nome="B")]}, {"X-Dispositivo": "tele-b"})
             self.assertTrue(ev.esperar_seq(5))
-            self.assertEqual(ev.eventos()[3], {"seq": 5})
+            self.assertEqual(ev.eventos()[3], {"seq": 5, "desde": 4, "proprio": True})
         finally:
             ev.fechar()
 
