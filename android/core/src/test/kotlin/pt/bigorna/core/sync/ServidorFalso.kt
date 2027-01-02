@@ -23,6 +23,8 @@ class ServidorFalso(
     /** Máx. de documentos por resposta (o real tem 5000). */
     var pagina: Int = 5000,
     var maxMudancas: Int = 2000,
+    /** Como o servidor em Rust: eventos com os documentos, confirmações em vez de eco. Senão, como o `server.py`. */
+    val moderno: Boolean = false,
 ) {
     class Doc(val ts: Long, val apagado: Boolean, val dados: JsonObject?, val seq: Long)
     class Utilizador(val uid: Long, val nome: String, var senha: String, val admin: Boolean) {
@@ -46,7 +48,7 @@ class ServidorFalso(
     var recusar: (JsonObject) -> String? = { null }
 
     private sealed interface Aviso
-    private data class NovoSeq(val uid: Long, val seq: Long) : Aviso
+    private data class NovoSeq(val uid: Long, val antes: Long, val seq: Long, val origem: String?) : Aviso
     private data object Cair : Aviso
     private val avisos = MutableSharedFlow<Aviso>(extraBufferCapacity = 1000, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
@@ -76,7 +78,7 @@ class ServidorFalso(
     /** Escrita direta (outro dispositivo / app web). */
     fun escrever(u: Utilizador, c: Chave, dados: JsonObject?, ts: Long) {
         gravar(u, c, dados, ts, dados == null)
-        avisos.tryEmit(NovoSeq(u.uid, u.seq))
+        avisos.tryEmit(NovoSeq(u.uid, u.seq - 1, u.seq, null))
     }
 
     fun doc(u: Utilizador, c: Chave): Doc? = u.docs[c]
@@ -86,26 +88,47 @@ class ServidorFalso(
         u.docs[c] = Doc(ts, apagado, if (apagado) null else dados, u.seq)
     }
 
-    val transporte: Transporte = object : Transporte {
+    private var proximoDispositivo = 0
+
+    /** Um transporte por telemóvel. */
+    fun transporte(): Transporte = object : Transporte {
+        override val dispositivo = "disp${++proximoDispositivo}"
+
         override suspend fun pedir(metodo: String, caminho: String, corpo: String?, token: String?): JsonElement {
             if (latenciaMs > 0) delay(latenciaMs)
             if (offline) throw SemLigacao()
             pedidos += "$metodo $caminho"
             val json = corpo?.let { Json.parseToJsonElement(it) } ?: JsonNull
-            return tratar(metodo, caminho, json, token)
+            val r = tratar(metodo, caminho, json, token, dispositivo)
+            if (latenciaMs > 0) delay(latenciaMs)
+            if (perderRespostas > 0) {
+                perderRespostas--
+                throw SemLigacao()
+            }
+            return r
         }
 
         override fun eventos(caminho: String, token: String): Flow<String> = flow {
             if (offline) throw SemLigacao()
             val u = sessoes[token]?.let { utilizador(it) } ?: throw SessaoExpirada()
+            val desde = Regex("desde=(\\d+)").find(caminho)?.groupValues?.get(1)?.toLong()?.takeIf { moderno && "dados=1" in caminho }
             eventosAbertos++
             eventosAbertosTotal++
             try {
-                emit("{\"seq\": ${u.seq}}")
+                emit(if (desde != null && desde < u.seq) evento(u, desde, u.seq) else "{\"seq\": ${u.seq}}")
                 avisos.collect { a ->
                     when (a) {
                         Cair -> throw SemLigacao()
-                        is NovoSeq -> if (a.uid == u.uid) emit("{\"seq\": ${a.seq}}")
+                        is NovoSeq -> if (a.uid == u.uid) {
+                            if (latenciaMs > 0) delay(latenciaMs)
+                            emit(
+                                when {
+                                    desde == null || eventosSemDados -> "{\"seq\": ${a.seq}}"
+                                    a.origem == dispositivo && "disp=$dispositivo" in caminho -> "{\"seq\":${a.seq},\"desde\":${a.antes},\"proprio\":true}"
+                                    else -> evento(u, a.antes, a.seq)
+                                },
+                            )
+                        }
                     }
                 }
             } finally {
@@ -114,10 +137,27 @@ class ServidorFalso(
         }
     }
 
+    /** Como quando uma alteração é grande demais para ir num evento: avisa só do contador. */
+    var eventosSemDados = false
+
+    /** Nº de respostas a perder pelo caminho (o servidor grava, mas a app não chega a saber). */
+    var perderRespostas = 0
+
+    private fun evento(u: Utilizador, desde: Long, ate: Long) = buildJsonObject {
+        put("seq", ate)
+        put("desde", desde)
+        put("mudancas", buildJsonArray { u.docs.entries.filter { it.value.seq in desde + 1..ate }.sortedBy { it.value.seq }.forEach { add(json(it.key, it.value)) } })
+    }.toString()
+
+    private fun json(c: Chave, d: Doc) = buildJsonObject {
+        put("colecao", c.colecao); put("id", c.id); put("ts", d.ts); put("apagado", d.apagado); put("seq", d.seq)
+        if (!d.apagado && d.dados != null) put("dados", d.dados)
+    }
+
     private fun quem(token: String?): Utilizador =
         token?.let { sessoes[it] }?.let { utilizador(it) } ?: throw SessaoExpirada()
 
-    private fun tratar(metodo: String, caminho: String, corpo: JsonElement, token: String?): JsonElement {
+    private fun tratar(metodo: String, caminho: String, corpo: JsonElement, token: String?, dispositivo: String?): JsonElement {
         val o = corpo as? JsonObject
         when ("$metodo $caminho") {
             "POST /api/entrar" -> {
@@ -148,7 +188,7 @@ class ServidorFalso(
                 sessoes.remove(token)
                 return buildJsonObject { put("ok", true) }
             }
-            "POST /api/sync" -> return sync(quem(token), o ?: throw ErroServidor(400, "Pedido inválido"))
+            "POST /api/sync" -> return sync(quem(token), o ?: throw ErroServidor(400, "Pedido inválido"), dispositivo)
             "POST /api/sair-outros" -> {
                 val u = quem(token)
                 val outros = sessoes.filter { it.value == u.uid && it.key != token }.keys
@@ -164,7 +204,8 @@ class ServidorFalso(
         throw ErroServidor(404, "Não encontrado")
     }
 
-    private fun sync(u: Utilizador, corpo: JsonObject): JsonObject {
+    private fun sync(u: Utilizador, corpo: JsonObject, dispositivo: String?): JsonObject {
+        val antes = u.seq
         pedidosSync += corpo
         var desde = Documentos.numero(corpo["desde"]) ?: throw ErroServidor(400, "Pedido inválido")
         val mudancas = corpo["mudancas"] as? JsonArray ?: JsonArray(emptyList())
@@ -204,18 +245,20 @@ class ServidorFalso(
         val docs = todos.take(pagina)
         val vistos = docs.map { it.key }.toSet()
         val extra = rejeitadas.distinct().filter { it !in vistos }.mapNotNull { c -> u.docs[c]?.takeIf { it.seq <= desde }?.let { c to it } }
-        if (aplicadas > 0) avisos.tryEmit(NovoSeq(u.uid, u.seq))
-        fun doc(c: Chave, d: Doc) = buildJsonObject {
-            put("colecao", c.colecao); put("id", c.id); put("ts", d.ts); put("apagado", d.apagado); put("seq", d.seq)
-            if (!d.apagado && d.dados != null) put("dados", d.dados)
-        }
+        if (aplicadas > 0) avisos.tryEmit(NovoSeq(u.uid, antes, u.seq, dispositivo))
+        val semEco = moderno && Documentos.booleano(corpo["eco"]) == false
+        val nossos = mudancas.map { Chave(((it as JsonObject)["colecao"] as JsonPrimitive).content, (it["id"] as JsonPrimitive).content) }.toSet()
+        val (confirmadas, devolver) = docs.partition { semEco && it.value.seq > antes && it.key in nossos }
         return buildJsonObject {
             put("seq", if (docs.isEmpty()) u.seq else docs.last().value.seq)
             put("aplicadas", aplicadas)
             if (!semRejeitadas) put("rejeitadas", buildJsonArray { rejeitadas.forEach { add(buildJsonObject { put("colecao", it.colecao); put("id", it.id) }) } })
             put("mudancas", buildJsonArray {
-                extra.sortedBy { it.second.seq }.forEach { add(doc(it.first, it.second)) }
-                docs.forEach { add(doc(it.key, it.value)) }
+                extra.sortedBy { it.second.seq }.forEach { add(json(it.first, it.second)) }
+                devolver.forEach { add(json(it.key, it.value)) }
+            })
+            if (semEco) put("confirmadas", buildJsonArray {
+                confirmadas.forEach { (c, d) -> add(buildJsonObject { put("colecao", c.colecao); put("id", c.id); put("ts", d.ts); put("seq", d.seq) }) }
             })
             put("mais", mais)
             put("agora", 1765794201.5)

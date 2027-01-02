@@ -10,4 +10,5 @@ export RUSTFLAGS="--remap-path-prefix=$HOME=/ --remap-path-prefix=$PWD=/bigorna"
 cargo build --release --locked -p bigorna-servidor --target "$ALVO"
 mkdir -p ../bin
 install -m 755 "target/$ALVO/release/bigorna-servidor" ../bin/bigorna-servidor
+./fontes.sh servidor > ../bin/FONTES
 (cd ../bin && sha256sum bigorna-servidor > SHA256SUMS && cat SHA256SUMS)

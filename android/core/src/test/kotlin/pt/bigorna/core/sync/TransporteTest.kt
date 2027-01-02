@@ -34,13 +34,6 @@ class LeitorSseTest {
         ).mapNotNull { l.linha(it) }
         assertEquals(listOf("{\"seq\": 1}", "a\nb", ""), saida)
     }
-
-    @Test
-    fun seqDoEvento() {
-        assertEquals(12L, Documentos.lerSeqEvento("{\"seq\": 12}"))
-        assertNull(Documentos.lerSeqEvento("lixo"))
-        assertNull(Documentos.lerSeqEvento("{\"x\":1}"))
-    }
 }
 
 class ServidoresTest {
@@ -123,6 +116,11 @@ class HttpTransporteTest {
             )
             responder(x, 200, "{\"ok\":true,\"recebi\":${corpo.ifEmpty { "null" }}}")
         }
+        // Como uma ligação reaproveitada que o outro lado já tinha fechado: o 1.º pedido morre sem resposta.
+        val cortados = java.util.concurrent.atomic.AtomicInteger()
+        for (caminho in listOf("/api/sync", "/api/entrar")) srv.createContext(caminho) { x ->
+            if (cortados.getAndIncrement() % 2 == 0) x.close() else responder(x, 200, "{\"ok\":true}")
+        }
         srv.createContext("/erro400") { x -> responder(x, 400, "{\"erro\":\"Pedido inválido: \\\"desde\\\"\"}") }
         srv.createContext("/erro401") { x -> responder(x, 401, "{\"erro\":\"Sessão expirada\"}") }
         srv.createContext("/erro502") { x -> responder(x, 502, "<html>Bad Gateway</html>", "text/html") }
@@ -197,6 +195,13 @@ class HttpTransporteTest {
         val livre = ServerSocket(0).use { it.localPort }
         val e = assertFailsWith<SemLigacao> { HttpTransporte({ "http://127.0.0.1:$livre" }).pedir("GET", "/x") }
         assertEquals("Sem ligação ao servidor", e.message)
+    }
+
+    @Test
+    fun ligacaoCortadaRepeteSoOQueNaoFazMalRepetir() = runBlocking<Unit> {
+        val t = transporte()
+        assertEquals("{\"ok\":true}", t.pedirTexto("POST", "/api/sync", "{}", null))
+        assertFailsWith<SemLigacao> { t.pedir("POST", "/api/entrar", "{}") }
     }
 
     @Test

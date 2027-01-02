@@ -130,10 +130,9 @@ pub fn comparar(a: &str, b: &str) -> Ordering {
     chave(a).cmp(&chave(b))
 }
 
-/// Como [`comparar`], mas sem distinguir maiúsculas (`Collator.SECONDARY`).
-pub fn comparar_sem_caixa(a: &str, b: &str) -> Ordering {
-    let (a, b) = (chave(a), chave(b));
-    a.letras.cmp(&b.letras).then_with(|| a.acentos.cmp(&b.acentos))
+/// Como [`chave`], mas sem distinguir maiúsculas.
+pub fn chave_sem_caixa(t: &str) -> Chave {
+    Chave { caixa: Vec::new(), ..chave(t) }
 }
 
 #[cfg(test)]
@@ -153,6 +152,6 @@ mod testes {
         let mut v = ["Zeta", "Ágil", "alfa", "Alfa", "a b", "ab", "álfa", "Abdominal (crunch)", "Abdominal", "10 kg", "2 kg", "çe", "ca", "cz"];
         v.sort_by(|a, b| comparar(a, b));
         assert_eq!(v, ["10 kg", "2 kg", "a b", "ab", "Abdominal", "Abdominal (crunch)", "Ágil", "alfa", "Alfa", "álfa", "ca", "çe", "cz", "Zeta"]);
-        assert_eq!(comparar_sem_caixa("alfa", "ALFA"), Ordering::Equal);
+        assert!(chave_sem_caixa("alfa") == chave_sem_caixa("ALFA") && chave_sem_caixa("alfa") < chave_sem_caixa("Álfa"));
     }
 }

@@ -8,20 +8,25 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.IOException
 import java.io.InputStream
+import java.net.ConnectException
 import java.net.HttpURLConnection
 import java.net.MalformedURLException
+import java.net.NoRouteToHostException
+import java.net.SocketTimeoutException
 import java.net.URI
 import java.net.URL
+import java.net.UnknownHostException
+import java.util.UUID
 
 /**
  * Canal de comunicação com o servidor de casa (JSON sobre HTTP + eventos SSE).
@@ -40,6 +45,16 @@ interface Transporte {
      * @param token sessão (`Authorization: Bearer`), ou null nos pedidos sem sessão.
      */
     suspend fun pedir(metodo: String, caminho: String, corpo: String? = null, token: String? = null): JsonElement
+
+    /** Como [pedir], mas devolve o corpo da resposta tal como chegou. */
+    suspend fun pedirTexto(metodo: String, caminho: String, corpo: String?, token: String?): String =
+        pedir(metodo, caminho, corpo, token).toString()
+
+    /**
+     * Identifica esta app aberta perante o servidor (vai em todos os pedidos), para ele não lhe devolver pelo canal de
+     * eventos o que ela própria gravou. Null se não se identificar.
+     */
+    val dispositivo: String? get() = null
 
     /**
      * Abre o canal de eventos (Server-Sent Events) e emite o conteúdo de cada evento `data:`.
@@ -65,11 +80,43 @@ class HttpTransporte(
     private val servidor: () -> String,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val ligarMs: Int = 10_000,
-    private val lerMs: Int = 60_000,
+    private val lerMs: Int = 20_000,
     private val lerEventosMs: Int = 60_000,
 ) : Transporte {
 
+    override val dispositivo: String = UUID.randomUUID().toString()
+
     override suspend fun pedir(metodo: String, caminho: String, corpo: String?, token: String?): JsonElement {
+        val texto = pedirTexto(metodo, caminho, corpo, token)
+        if (texto.isBlank()) return JsonNull
+        val json = try {
+            LEITOR.parseToJsonElement(texto)
+        } catch (e: Exception) {
+            throw ErroServidor(200, Mensagens.RESPOSTA_INVALIDA, e)
+        }
+        // Só objetos e listas (uma página HTML, ex.: portal de rede, não é resposta do servidor).
+        if (json !is JsonObject && json !is JsonArray) throw ErroServidor(200, Mensagens.RESPOSTA_INVALIDA)
+        return json
+    }
+
+    override suspend fun pedirTexto(metodo: String, caminho: String, corpo: String?, token: String?): String =
+        try {
+            fazer(metodo, caminho, corpo, token)
+        } catch (e: IOException) {
+            // A ligação reaproveitada de um pedido anterior podia já estar fechada do outro lado. Repetir não faz mal:
+            // ler não muda nada e sincronizar duas vezes o mesmo dá o mesmo.
+            val seguro = metodo == "GET" || caminho == "/api/sync"
+            val semRede = e is SocketTimeoutException || e is ConnectException || e is NoRouteToHostException || e is UnknownHostException
+            if (!seguro || semRede) throw SemLigacao(e)
+            try {
+                fazer(metodo, caminho, corpo, token)
+            } catch (e: IOException) {
+                throw SemLigacao(e)
+            }
+        }
+
+    /** @throws IOException se a rede falhar. */
+    private suspend fun fazer(metodo: String, caminho: String, corpo: String?, token: String?): String {
         val conn = abrir(metodo, caminho, token, lerMs)
         return bloqueante(conn) {
             try {
@@ -84,22 +131,10 @@ class HttpTransporte(
                 val codigo = conn.responseCode
                 val texto = lerTudo(if (codigo >= 400) conn.errorStream else conn.inputStream)
                 if (codigo >= 400) throw erroHttp(codigo, texto)
-                if (texto.isBlank()) JsonNull
-                else {
-                    val json = try {
-                        LEITOR.parseToJsonElement(texto)
-                    } catch (e: Exception) {
-                        throw ErroServidor(codigo, Mensagens.RESPOSTA_INVALIDA, e)
-                    }
-                    // Só objetos e listas (uma página HTML, ex.: portal de rede, não é resposta do servidor).
-                    if (json !is JsonObject && json !is kotlinx.serialization.json.JsonArray) {
-                        throw ErroServidor(codigo, Mensagens.RESPOSTA_INVALIDA)
-                    }
-                    json
-                }
+                texto
             } catch (e: IOException) {
                 conn.disconnect()
-                throw SemLigacao(e)
+                throw e
             }
         }
     }
@@ -108,6 +143,8 @@ class HttpTransporte(
         val conn = abrir("GET", caminho, token, lerEventosMs)
         conn.setRequestProperty("Accept", "text/event-stream")
         conn.setRequestProperty("Cache-Control", "no-cache")
+        // Sem compressão: cada evento tem de chegar no momento em que é enviado.
+        conn.setRequestProperty("Accept-Encoding", "identity")
         val leitor = launch(io) {
             try {
                 val codigo = conn.responseCode
@@ -132,7 +169,7 @@ class HttpTransporte(
             leitor.cancel()
             conn.disconnect()
         }
-    }.conflate()
+    }
 
     /** Cria a ligação (ainda sem ligar à rede). */
     private fun abrir(metodo: String, caminho: String, token: String?, leituraMs: Int): HttpURLConnection {
@@ -156,6 +193,7 @@ class HttpTransporte(
         conn.useCaches = false
         conn.instanceFollowRedirects = true
         conn.setRequestProperty("User-Agent", "BIGorna-Android")
+        conn.setRequestProperty("X-Dispositivo", dispositivo)
         if (token != null) conn.setRequestProperty("Authorization", "Bearer $token")
         return conn
     }

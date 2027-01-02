@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::{Arc, LazyLock, RwLock};
+use std::sync::{Arc, LazyLock, Mutex, RwLock};
 
 use bigorna_nucleo::biblioteca::{BIBLIOTECA, Catalogo, ROTINAS_EXEMPLO};
 use bigorna_nucleo::codec::{Bin, EscTexto, Leitor};
@@ -18,6 +18,10 @@ use bigorna_nucleo::regras::analise::{Analise, RecordeVivo};
 use bigorna_nucleo::regras::em_curso::{self, AlvoEx, Marcar};
 use bigorna_nucleo::regras::supersets::{self, ComSs};
 use bigorna_nucleo::regras::{rotinas, textos};
+use bigorna_nucleo::sinc::armazem::Armazem;
+use bigorna_nucleo::sinc::documentos::{Chave, Colecao, Valor};
+use bigorna_nucleo::sinc::motor::trinco;
+use bigorna_nucleo::sinc::{self, Efeitos, Motor, Mudanca, Passo};
 use bigorna_nucleo::texto;
 
 type Saida<'a> = &'a mut Vec<u8>;
@@ -30,6 +34,8 @@ enum Objeto {
     Analise(Arc<Analise>),
     Progresso(Arc<Progresso>),
     Exercicio(Arc<ProgressoExercicio>),
+    Armazem(Arc<Mutex<Armazem>>),
+    Motor(Arc<Mutex<Motor>>),
 }
 
 static OBJETOS: LazyLock<RwLock<HashMap<i64, Objeto>>> = LazyLock::new(RwLock::default);
@@ -56,6 +62,8 @@ objeto!(catalogo, Catalogo, Catalogo);
 objeto!(analise, Analise, Analise);
 objeto!(progresso, Progresso, Progresso);
 objeto!(exercicio, Exercicio, ProgressoExercicio);
+objeto!(armazem, Armazem, Mutex<Armazem>);
+objeto!(motor, Motor, Mutex<Motor>);
 
 // ---------- resultados ----------
 
@@ -134,6 +142,83 @@ fn esc_posicoes(l: Vec<Posicao>, w: Saida) {
 
 fn esc_pares<'a>(l: impl Iterator<Item = (&'a str, &'a str)>, w: Saida) {
     l.map(|(a, b)| (a.to_owned(), b.to_owned())).collect::<Vec<_>>().esc(w);
+}
+
+fn ler_valor(c: Colecao, r: &mut Leitor) -> Valor {
+    match c {
+        Colecao::Rotinas => Valor::Rotina(r.ler()),
+        Colecao::Treinos | Colecao::Estado => Valor::Treino(r.ler()),
+        Colecao::Exercicios => Valor::Exercicio(r.ler()),
+        Colecao::Medidas => Valor::Medida(r.ler()),
+        Colecao::Definicoes => Valor::Definicoes(r.ler()),
+    }
+}
+
+/// Endereço do documento em memória, para reconhecer os que vieram do Kotlin nesta chamada.
+fn endereco(v: &Option<Valor>) -> *const () {
+    match v {
+        Some(Valor::Rotina(x)) => Arc::as_ptr(x).cast(),
+        Some(Valor::Treino(x)) => Arc::as_ptr(x).cast(),
+        Some(Valor::Exercicio(x)) => Arc::as_ptr(x).cast(),
+        Some(Valor::Medida(x)) => Arc::as_ptr(x).cast(),
+        Some(Valor::Definicoes(x)) => Arc::as_ptr(x).cast(),
+        Some(Valor::Notas(_)) | None => std::ptr::null(),
+    }
+}
+
+/// Um documento que o Kotlin acabou de escrever vai só com a posição que tinha no pedido.
+fn esc_doc<T: Bin>(x: &Arc<T>, escritos: &[*const ()], w: Saida) {
+    match escritos.iter().position(|e| *e == Arc::as_ptr(x).cast()) {
+        Some(k) => (k as i32).esc(w),
+        None => {
+            (-1i32).esc(w);
+            x.esc(w);
+        }
+    }
+}
+
+fn esc_mudanca<T: Bin>(m: &Mudanca<T>, escritos: &[*const ()], w: Saida) {
+    match m {
+        Mudanca::Nada => w.push(0),
+        Mudanca::Lista(l) => {
+            w.push(1);
+            l.len().esc(w);
+            l.iter().for_each(|x| esc_doc(x, escritos, w));
+        }
+        Mudanca::Passos(l) => {
+            w.push(2);
+            l.len().esc(w);
+            for p in l {
+                match p {
+                    Passo::Tirar(i) => (*i, -2i32).esc(w),
+                    Passo::Por(i, x) => {
+                        i.esc(w);
+                        esc_doc(x, escritos, w);
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn esc_efeitos(e: &Efeitos, escritos: &[*const ()], w: Saida) {
+    esc_mudanca(&e.rotinas, escritos, w);
+    esc_mudanca(&e.treinos, escritos, w);
+    esc_mudanca(&e.exercicios, escritos, w);
+    esc_mudanca(&e.medidas, escritos, w);
+    e.definicoes.esc(w);
+    e.notas.esc(w);
+    match &e.ativo {
+        None => w.push(0),
+        Some(None) => w.push(1),
+        Some(Some(t)) => {
+            w.push(2);
+            esc_doc(t, escritos, w);
+        }
+    }
+    e.recusadas.esc(w);
+    e.sincronizar.esc(w);
+    e.gravar.esc(w);
 }
 
 // ---------- lista ----------
@@ -462,4 +547,58 @@ operacoes! {
         };
         copias::escrever(&e, &conta, agora, &zona(r.texto())).esc(w)
     }
+
+    // sincronização
+    ARMAZEM_NOVO(r, w) { guardar(Objeto::Armazem(Arc::new(Mutex::new(Armazem::novo(r.texto()))))).esc(w) }
+    ARMAZEM_APAGAR(r, w) { trinco(&armazem(r)).apagar().err().map(|e| e.to_string()).esc(w) }
+    MOTOR_ABRIR(r, w) {
+        let (m, e) = Motor::abrir(&mut trinco(&armazem(r)));
+        let ha_dados = !m.vazio();
+        guardar(Objeto::Motor(Arc::new(Mutex::new(m)))).esc(w);
+        ha_dados.esc(w);
+        esc_efeitos(&e, &[], w)
+    }
+    MOTOR_ESTADO(r, w) { let m = motor(r); let m = trinco(&m); (m.por_enviar(), m.cursor()).esc(w) }
+    MOTOR_ESCREVER(r, w) {
+        let m = motor(r);
+        let (agora, pronto, ignorar_iguais, n): (i64, bool, bool, usize) = r.ler();
+        let itens: Vec<_> = (0..n)
+            .map(|_| {
+                let (c, id): (Colecao, String) = r.ler();
+                (Chave { colecao: c, id }, r.ler::<bool>().then(|| ler_valor(c, r)))
+            })
+            .collect();
+        let escritos: Vec<_> = itens.iter().map(|x| x.1.clone()).collect();
+        let e = trinco(&m).escrever(agora, itens, pronto, ignorar_iguais);
+        esc_efeitos(&e, &escritos.iter().map(endereco).collect::<Vec<_>>(), w)
+    }
+    MOTOR_NOTAS(r, w) {
+        let (m, agora, l) = (motor(r), r.ler(), r.ler::<Vec<(String, Option<String>)>>());
+        let e = trinco(&m).editar_notas(agora, l.into_iter().collect());
+        esc_efeitos(&e, &[], w)
+    }
+    MOTOR_ATIVO_PRONTO(r, w) { trinco(&motor(r)).ativo_pronto().esc(w) }
+    MOTOR_RONDA(r, _w) { trinco(&motor(r)).comecar_ronda(r.ler(), r.ler()) }
+    MOTOR_LARGAR(r, _w) { trinco(&motor(r)).largar_ronda() }
+    MOTOR_PEDIDO(r, w) {
+        let (corpo, e) = trinco(&motor(r)).pedido();
+        corpo.esc(w);
+        esc_efeitos(&e, &[], w)
+    }
+    MOTOR_RESPOSTA(r, w) {
+        let e = trinco(&motor(r)).resposta(r.ler(), r.texto());
+        e.is_some().esc(w);
+        if let Some(e) = e { esc_efeitos(&e, &[], w) }
+    }
+    MOTOR_RECUSADO(r, w) {
+        let e = trinco(&motor(r)).pedido_recusado(r.texto());
+        e.is_some().esc(w);
+        if let Some(e) = e { esc_efeitos(&e, &[], w) }
+    }
+    MOTOR_EVENTO(r, w) {
+        let (a, e) = trinco(&motor(r)).evento(r.ler(), r.texto());
+        w.push(a as u8);
+        esc_efeitos(&e, &[], w)
+    }
+    MOTOR_GRAVAR(r, w) { let m = motor(r); sinc::gravar(&m, &mut trinco(&armazem(r))).err().esc(w) }
 }

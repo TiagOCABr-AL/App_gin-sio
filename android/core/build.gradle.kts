@@ -31,13 +31,13 @@ val bibliotecaRust = tasks.register<Exec>("bibliotecaRust") {
     description = "Compila a lógica em Rust para os testes."
     workingDir = rust
     commandLine("cargo", "build", "--locked", "-p", "bigorna-android")
-    inputs.files(fileTree(rust) { include("**/*.rs", "**/Cargo.toml", "Cargo.lock"); exclude("target") })
-    outputs.dir(rust.resolve("target/debug"))
+    outputs.file(rust.resolve("target/debug/${System.mapLibraryName("bigorna")}"))
     outputs.upToDateWhen { false } // o cargo sabe melhor do que o Gradle se há alguma coisa para compilar
 }
 
 tasks.test {
     useJUnitPlatform()
-    dependsOn(bibliotecaRust)
+    // Os testes dependem também da biblioteca e dos dois servidores: repetem-se quando algum muda.
+    inputs.files(bibliotecaRust, rootProject.file("../server.py"), rootProject.file("../bin/bigorna-servidor"))
     systemProperty("java.library.path", rust.resolve("target/debug").path)
 }

@@ -9,4 +9,5 @@ pub mod io;
 pub mod modelo;
 pub mod num;
 pub mod regras;
+pub mod sinc;
 pub mod texto;

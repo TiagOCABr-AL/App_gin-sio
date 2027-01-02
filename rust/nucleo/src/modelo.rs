@@ -228,7 +228,7 @@ macro_rules! modelo {
 macro_rules! enumerado {
     ($(#[$m:meta])* $n:ident { $($v:ident $k:literal),* }) => {
         $(#[$m])*
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
         #[repr(u8)]
         pub enum $n { $($v),* }
         impl $n {
@@ -251,6 +251,7 @@ macro_rules! enumerado {
         }
     };
 }
+pub(crate) use enumerado;
 
 enumerado! {
     /// Que campos uma série regista: peso e repetições, peso corporal + carga, só repetições, tempo, distância.

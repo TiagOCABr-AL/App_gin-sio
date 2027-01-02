@@ -8,3 +8,6 @@
 -keepclasseswithmembers class pt.bigorna.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+
+# Chamado a partir do Rust pelo nome (rust/android/src/lib.rs)
+-keep class pt.bigorna.core.nativo.Nativo { native <methods>; }
