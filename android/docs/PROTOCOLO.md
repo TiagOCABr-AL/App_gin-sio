@@ -92,6 +92,20 @@ Iguais aos atuais (§3.4 da spec 01), com Bearer: `GET /api/conta`, `PUT /api/pe
 `POST /api/sair-outros`, `POST /api/senha`, `POST /api/apagar-conta`, `GET /api/registo`, `PUT /api/registos`,
 `GET /api/contas`, `POST /api/contas/{id}/senha`, `DELETE /api/contas/{id}`, `GET /api/saude`.
 
+## Treinos partilhados entre contas
+Cada conta mostra às outras os treinos terminados, até os desligar. Para quem nunca escolheu, está ligado. O estado é
+uma coluna de `utilizadores`, e não um campo de `definicoes`, para uma app antiga não o apagar ao regravar o documento.
+
+- `GET /api/conta` traz `"partilha": true|false`. Sem o campo, o servidor ainda não tem a partilha.
+- `PUT /api/partilha` com `{"ligada": bool}` → `{"ok": true, "partilha": bool}`.
+- `GET /api/partilhados?antes=<ms>&n=30` → treinos das outras contas, do mais recente para o mais antigo:
+  `{"pessoas": [{"id", "nome"}], "treinos": [{"pessoa", "id", "nome", "inicio", "fim", "prs", "exercicios": [...]}], "mais"}`.
+  Página seguinte: `antes` = `inicio` do último treino recebido. Uma página pode passar de `n`, porque treinos com o
+  mesmo `inicio` vão sempre juntos.
+- Cada exercício traz `exId`, `ss` e `series` (`tipo`, `kg`, `reps`, `seg`, `km`, `min`); se foi criado por essa pessoa,
+  também `nome`, `grupo` e `tipo`. Notas, RPE, rotina, medidas e perfil nunca saem do servidor.
+- A app guarda a primeira página em `partilhados.json` para se ver sem rede, e apaga-a ao sair da conta.
+
 ## Compatibilidade com a app web
 - `GET /api/dados` devolve só docs não apagados; `ativo` vem de `estado/ativo`.
 - `PUT/DELETE /api/{colecao}/{id}` e `PUT/DELETE /api/ativo` passam a gravar com `ts = agora (servidor)`,

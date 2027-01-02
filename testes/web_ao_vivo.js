@@ -33,7 +33,7 @@ const parar = () => new Promise(r => { srv.once('exit', r); srv.kill(); });
   try {
     const janela = async () => {
       const ctx = await nav.newContext({ viewport: { width: 400, height: 850 }, hasTouch: true, serviceWorkers: 'block' });
-      const p = await ctx.newPage();
+      const p = await ctx.newPage(); p.setDefaultTimeout(8000);
       p.on('pageerror', e => erros.push(String(e)));
       return p;
     };
@@ -41,7 +41,7 @@ const parar = () => new Promise(r => { srv.once('exit', r); srv.kill(); });
     const r = await A.request.post(URL_BASE + '/api/registar', { data: { nome: 'ana', senha: 'senha-de-teste-123' } });
     assert(r.ok());
     assert((await B.request.post(URL_BASE + '/api/entrar', { data: { nome: 'ana', senha: 'senha-de-teste-123' } })).ok());
-    for (const p of [A, B]) { await p.goto(URL_BASE + '/#treino'); await p.waitForSelector('[data-a=vazio]'); }
+    for (const p of [A, B]) { await p.goto(URL_BASE + '/#rotinas'); await p.waitForSelector('[data-a=vazio]'); }
     const clicar = (p, a, n = 0) => p.locator(`#vista [data-a=${a}]`).nth(n).click();
     const naB = (sel, n = 1) => B.waitForFunction(([s, n]) => document.querySelectorAll(s).length === n, [sel, n], { timeout: 3000, polling: 'raf' });
     const juntar = async (p, texto) => { await clicar(p, 'addEx'); await p.fill('#modal input', texto); await p.locator('#modal [data-id]').first().click(); await p.locator('#modal .btn.pri').last().click(); await p.waitForSelector('#modal', { state: 'hidden' }); };
@@ -50,12 +50,12 @@ const parar = () => new Promise(r => { srv.once('exit', r); srv.kill(); });
       await clicar(A, 'vazio'); await A.waitForSelector('[data-a=terminar]'); await espera(300);
       assert.equal(await B.locator('[data-a=terminar]').count(), 0);
       await B.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-      await naB('[data-a=terminar]');
+      await B.locator('.em-curso').click(); await naB('[data-a=terminar]');
       assert.deepEqual(erros, []); console.log('OK (servidor de reserva)'); return;
     }
 
     // 1. começar um treino e juntar um exercício
-    await clicar(A, 'vazio'); await naB('[data-a=terminar]');
+    await clicar(A, 'vazio'); await B.locator('.em-curso').click(); await naB('[data-a=terminar]');
     await juntar(A, 'supino'); await naB('.campo[data-f=kg]', 3);
 
     // 2. valores e séries feitas, com o tempo até aparecer na outra janela
@@ -99,7 +99,7 @@ const parar = () => new Promise(r => { srv.once('exit', r); srv.kill(); });
 
     // 7. terminar: a outra janela sai do treino e fica com ele no histórico
     await clicar(A, 'terminar'); await A.locator('#modal [data-r="1"]').click();
-    await naB('[data-a=vazio]'); await B.waitForFunction(() => S.treinos.length === 1 && S.ativo === null);
+    await naB('[data-a=vazio]'); await B.waitForFunction(() => S.treinos.length === 1 && S.ativo === null && location.hash === '#rotinas');
 
     // 8. rotinas, medidas a meio de preencher, definições e importação grande
     await B.evaluate(() => { location.hash = '#rotinas'; }); await A.evaluate(() => { location.hash = '#rotinas'; });
@@ -110,6 +110,25 @@ const parar = () => new Promise(r => { srv.once('exit', r); srv.kill(); });
     await A.evaluate(() => mudarDef('descanso', 120)); await B.waitForFunction(() => DEF.descanso === 120);
     await A.evaluate(() => guardar('POST', 'importar', { formato: 'treinos-v1', treinos: Array.from({ length: 400 }, (_, i) => ({ id: 'h' + i, nome: 'Antigo ' + i, inicio: 1.7e12 + i * 864e5, fim: 1.7e12 + i * 864e5 + 36e5, notas: 'x'.repeat(900), exercicios: [] })) }));
     await B.waitForFunction(() => S.treinos.length === 401, null, { timeout: 5000 });
+
+    // 9. menu Treinos: os meus e os de outra conta por ordem, filtro, páginas, e a partilha que se desliga
+    const C = await janela();
+    assert((await C.request.post(URL_BASE + '/api/registar', { data: { nome: 'rui', senha: 'senha-de-teste-123' } })).ok());
+    const agora = Date.now(), dele = (id, min, ex) => C.request.put(`${URL_BASE}/api/treinos/${id}`, { data: { id, nome: 'Rui ' + id, inicio: agora - min * 6e4, fim: agora, exercicios: [{ exId: 'c-rui', nota: '<segredo>', series: [{ tipo: 'N', feito: true, kg: 40, reps: 5 }] }] } });
+    await C.request.put(URL_BASE + '/api/exercicios/c-rui', { data: { id: 'c-rui', nome: 'Remo <b>do Rui</b>', grupo: 'Costas', tipo: 'kg' } });
+    await dele('r1', -5); await dele('r2', 60 * 24 * 3);
+    await B.evaluate(() => { location.hash = '#rotinas'; }); await B.locator('.nav [data-v=treinos]').click(); await B.waitForSelector('.feed:not(.meu)');
+    const inicio = await B.locator('.feed').evaluateAll(l => l.slice(0, 3).map(x => x.getAttribute('href').split('/').slice(0, 1) + (x.classList.contains('meu') ? '' : x.getAttribute('href').split('/')[2])));
+    assert.deepEqual(inicio, ['#amigor1', '#treinoH', '#amigor2']);
+    assert.equal(await B.locator('.feed').count(), 30); await clicar(B, 'feedMais'); await B.waitForFunction(() => document.querySelectorAll('.feed').length === 60);
+    assert(await B.evaluate(() => scrollY > 300));
+    await B.locator('.quem button', { hasText: 'rui' }).click(); assert.equal(await B.locator('.feed').count(), 2);
+    await B.locator('.feed').first().click(); await B.waitForSelector('.ex.visto'); assert.match(await B.locator('#vista').innerText(), /remo <b>do rui<\/b>/i); assert.doesNotMatch(await B.locator('#vista').innerText(), /segredo/);
+    await B.reload(); await B.waitForSelector('.ex.visto'); // abrir diretamente o treino de outra pessoa
+    await B.locator('.nav [data-v=treinos]').click(); await B.waitForSelector('.feed');
+    await C.goto(URL_BASE + '/#definicoes'); await C.locator('#partilha').uncheck(); await C.waitForFunction(() => S.conta.partilha === false);
+    await B.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await B.waitForFunction(() => !document.querySelector('.feed:not(.meu), .quem'));
+    assert.equal(await B.locator('.feed').count(), 30);
     await espera(200);
     assert.equal(await B.evaluate(() => pendente), 0); assert.equal(await A.evaluate(() => pendente), 0);
     assert.deepEqual(erros, []);

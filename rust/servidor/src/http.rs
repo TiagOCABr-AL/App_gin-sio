@@ -22,6 +22,7 @@ use crate::canal::{Canal, Inscricao, evento_com_dados, evento_simples};
 use crate::contas::{self, Conta, MAX_FALHAS_IP, MAX_FALHAS_NOME, Sessao, Tentativas};
 use crate::dados::{self, Gravacao, id_valido};
 use crate::estaticos::{Estaticos, gzip, publico};
+use crate::partilha;
 
 const MAX_CORPO: u64 = 25 * 1024 * 1024;
 const BISCOITO: &str = "bigorna";
@@ -347,11 +348,20 @@ fn ler(app: &App, p: &Pedido, partes: &[&str]) -> Result<R, R> {
     let (eu, _) = autenticar(app, p)?;
     match partes {
         ["conta"] => {
-            let mut o = json!({"id": eu.id, "nome": eu.nome, "admin": eu.admin, "criado": eu.criado, "perfil": eu.perfil});
+            let mut o = json!({"id": eu.id, "nome": eu.nome, "admin": eu.admin, "criado": eu.criado, "perfil": eu.perfil, "partilha": eu.partilha});
             if eu.admin {
                 o["registos_abertos"] = contas::registos_abertos(&app.bd.leitura())?.into();
             }
             Ok(R::json(o))
+        }
+        ["partilhados"] => {
+            let invalido = || R::erro(400, "Pedido inválido");
+            let antes: f64 = p.param("antes").map_or(Ok(f64::INFINITY), str::parse).map_err(|_| invalido())?;
+            let quantos: i64 = p.param("n").map_or(Ok(30), str::parse).map_err(|_| invalido())?;
+            if antes.is_nan() {
+                return Err(invalido());
+            }
+            Ok(R::json(partilha::partilhados(&mut app.bd.leitura(), eu.id, antes, quantos.clamp(1, 100))?))
         }
         ["dados"] => {
             let mut s = dados::tudo(&mut app.bd.leitura(), eu.id)?;
@@ -571,6 +581,11 @@ fn substituir(app: &App, p: &Pedido, partes: &[&str], eu: Conta, corpo: Value) -
             let perfil = contas::limpar_perfil(&corpo).ok_or_else(|| R::erro(400, "Perfil inválido"))?;
             app.bd.escrita().execute("UPDATE utilizadores SET perfil=? WHERE id=?", rusqlite::params![perfil.to_string(), eu.id])?;
             Ok(R::json(json!({"ok": true, "perfil": perfil})))
+        }
+        ["partilha"] => {
+            let ligada = corpo.get("ligada").and_then(Value::as_bool).ok_or_else(|| R::erro(400, "Formato inválido"))?;
+            partilha::mudar(&app.bd.escrita(), eu.id, ligada)?;
+            Ok(R::json(json!({"ok": true, "partilha": ligada})))
         }
         ["registos"] if eu.admin => {
             let abertos = matches!(corpo.get("abertos"), Some(Value::Bool(true)));

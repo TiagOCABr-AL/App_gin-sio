@@ -473,3 +473,79 @@ tr.feito .campo:focus{border-color:var(--acc)}
 .nota-fixa svg,.nota-add svg{flex:none;width:16px;height:16px;margin-top:1px;fill:none;stroke:var(--ouro-t);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .nota-fixa.grande{font-size:15px;padding:12px 14px;margin:4px 0 16px}
 .nota-add{display:inline-flex;align-items:center;gap:6px;margin:0 0 16px}
+
+/* ===== layout v3 (2027-01): cada exercício na sua caixa, menu Treinos com toda a gente ===== */
+/* caixa do exercício: cabeçalho com o número, folha de séries e rodapé para acrescentar */
+.ex{--borda:var(--neutro);padding:0;margin:0 0 20px;border:1.5px solid var(--borda);background:var(--sup);overflow:clip}
+.ex-cab{align-items:center;gap:12px;margin:0;padding:12px 4px 12px 12px;background:var(--sup2);border-bottom:1.5px solid var(--borda)}
+.ex-cab .tit::before{content:none}
+.ex-cab h3{margin-bottom:3px;font-size:17px;line-height:1.15}
+.ex-cab h3 a{color:inherit;text-decoration:none}
+.ex-cab .meta{display:block;font-size:13px;line-height:1.35}
+.ex-cab .btn.lig{padding:0;width:44px;flex:none}
+.ex-num{flex:none;align-self:flex-start;display:grid;place-items:center;width:36px;height:36px;background:var(--bg);border:1.5px solid var(--neutro);color:var(--ink);font:500 15px/1 var(--m)}
+.ex-num::before{content:counter(ex,decimal-leading-zero)}
+.ex-conta{flex:none;font:500 14px/1 var(--m);color:var(--sub);white-space:nowrap}
+.ex .ss-et{display:block;margin:0 0 4px}
+.ex .ss-et::before{content:none}
+/* o que não é tabela respira dentro da caixa */
+.ex>.nota-fixa,.ex>.dica{width:calc(100% - 24px);margin:12px 12px 0}
+.ex>.dica:has(+.series){margin-bottom:12px}
+.ex .series tr:has(+tr.extra) td{border-bottom:0}
+.ex-nota{padding:12px;display:block}
+.ex .series{border-collapse:separate;border-spacing:0}
+.ex .series th{padding:8px 2px}
+.ex .series th:first-child,.ex .series td:first-child{padding-left:8px}
+.ex .series th:last-child,.ex .series td:last-child{padding-right:8px}
+.ex .series thead th{border-top:1px solid var(--linha)}
+.ex .series tr.feito td{background:color-mix(in srgb,var(--acc) 9%,transparent)}
+.ex .series tr:last-child td{border-bottom:0}
+.ex>.btn.lig.larga{justify-content:center;margin:0;min-height:48px;border:0;border-top:1.5px solid var(--borda);background:var(--sup2);color:var(--ink);font-weight:600}
+.ex>.btn.lig.larga:hover{background:color-mix(in srgb,var(--acc) 12%,var(--sup2));color:var(--ink)}
+/* onde vou agora: contorno laranja. Feito: número vira visto */
+.ex.atual{--borda:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.ex.atual .ex-num{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+.ex.atual .ex-conta{color:var(--acc)}
+.ex.completo .ex-num{border-color:var(--acc);color:var(--acc)}
+.ex.completo .ex-num::before{content:none}
+.ex-num svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.ex.completo .ex-conta{color:var(--acc)}
+/* superset: as caixas colam-se e partilham a barra da cor */
+.ex.ss,.ex.ss.atual{border-left:5px solid var(--ssc,var(--acc));padding-left:0}
+.ex.ss-liga{margin-bottom:0;padding-bottom:0}
+.ex.ss-ant{margin-top:0;border-top:1.5px solid var(--borda)}
+.ex.ss-liga:not(.atual){border-bottom:0}
+.ex.ss.atual{position:relative}
+/* resumo do treino, também em caixa */
+.resumo-vivo{margin:0 0 20px;border:1.5px solid var(--linha);background:var(--sup)}
+.resumo-vivo>div,.resumo-vivo>div:first-child{padding:10px 12px}
+/* treino terminado */
+.ex.visto .ex-cab{padding-right:12px}
+.ex.visto .det{margin:0}
+.ex.visto .det td:first-child{padding-left:12px}
+.ex.visto .det td:last-child{padding-right:12px}
+.ex.visto .det tr:last-child td{border-bottom:0}
+.ex.visto .n-serie{display:inline-grid;place-items:center;width:28px;height:28px;font-size:13px;cursor:default}
+.ex.visto .nota{margin:12px 12px 4px}
+
+/* rotinas: o treino sem rotina começa aqui */
+.vazio-btn{margin:-8px 0 20px;min-height:48px}
+
+/* menu Treinos */
+.feed{display:block;color:inherit;text-decoration:none;padding:16px}
+.feed-quem{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.feed-quem>span:nth-child(2){flex:1}
+.feed-quem b{display:block;font-weight:600;line-height:1.25}
+.feed-quem small{font-size:13px;font-weight:400;color:var(--sub)}
+.feed-quem .meta{display:block;font-size:13px}
+.avatar{flex:none;display:grid;place-items:center;width:40px;height:40px;background:var(--sup2);border:1.5px solid var(--neutro);font:700 18px/1 var(--d);color:var(--ink)}
+.feed.meu .avatar{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+.cartao.feed h3{font-size:20px;margin:0 0 10px}
+.feed-num{display:flex;gap:20px;font-size:13px;color:var(--sub)}
+.feed-num b{display:block;font:500 16px/1.3 var(--m);color:var(--ink);white-space:nowrap}
+.feed-exs{display:block;margin-top:12px;padding-top:10px;border-top:1px solid var(--linha);font-size:14px}
+.feed-exs>span:not(.meta){display:flex;justify-content:space-between;gap:12px;padding:3px 0}
+.feed-exs>span:not(.meta)>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.feed-exs em{flex:none;font:400 13px/1.6 var(--m);color:var(--sub)}
+.feed-exs .meta{display:block;padding-top:3px}
+.tabs.quem{margin:-8px 0 16px}

@@ -22,12 +22,16 @@ import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.TestMethodOrder
 import pt.bigorna.core.dados.Ligacao
 import pt.bigorna.core.dados.Pacote
+import pt.bigorna.core.dados.Partilhados
 import pt.bigorna.core.dados.Sessao
 import pt.bigorna.core.modelo.Estado
 import pt.bigorna.core.modelo.ExTreino
+import pt.bigorna.core.modelo.Exercicio
 import pt.bigorna.core.modelo.Rotina
 import pt.bigorna.core.modelo.Serie
+import pt.bigorna.core.modelo.TipoEx
 import pt.bigorna.core.modelo.Treino
+import pt.bigorna.core.regras.EstatTreino
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.ServerSocket
@@ -299,5 +303,40 @@ abstract class IntegracaoServidorTest(private val servidor: String) {
         assertTrue(b.repo.estado.value.rotinas.isEmpty())
         assertTrue(File(b.pasta, "dados").list().isNullOrEmpty())
         assertNull(SessaoFicheiro(File(b.pasta, "sessao.json")).ler()?.token)
+    }
+
+    @Test
+    @Order(9)
+    fun treinosPartilhadosEntreContas() = runBlocking<Unit> {
+        // B passa a ser outra pessoa, com um exercício criado por ela.
+        b.contas.registar("rui", "palavra-segura").getOrThrow()
+        b.espera(5_000) { it.carregado }
+        b.repo.gravarExercicio(Exercicio("c-caixa", "Saltos à caixa", "Pernas", tipo = TipoEx.REPS))
+        b.repo.gravarTreino(
+            Treino(
+                "wr", "Pernas do Rui", inicio = 9_000_000_000_000, fim = 9_000_000_060_000, notas = "segredo",
+                exercicios = listOf(
+                    ExTreino("b-agachamento", nota = "segredo", series = listOf(Serie(kg = 80.0, reps = 5.0, rpe = 9.0, feito = true))),
+                    ExTreino("c-caixa", series = listOf(Serie(reps = 12.0, feito = true))),
+                ),
+            ),
+        )
+        b.esperaQue(5_000) { b.repo.porEnviar == 0 }
+        val p = PartilhadosServidor(a.contas.sessao, a.contas::pedirComSessao, File(a.pasta, "partilhados.json"), a.escopo)
+        p.atualizar().getOrThrow()
+        val v = p.partilhados.value
+        assertEquals(listOf("rui"), v.pessoas.map { it.nome })
+        val t = v.treinos.single()
+        assertEquals("Pernas do Rui", t.treino.nome)
+        assertEquals("", t.treino.notas + t.treino.exercicios[0].nota)
+        assertNull(t.treino.exercicios[0].series[0].rpe)
+        assertEquals(EstatTreino(400.0, 2), v.analises.getValue(t.pessoa).estat(t.treino))
+        assertEquals("Saltos à caixa", v.analises.getValue(t.pessoa).ex("c-caixa").nome)
+        // O Rui deixa de partilhar.
+        assertEquals(true, assertIs<Sessao.Ativa>(b.contas.sessao.value).conta.partilha)
+        b.contas.mudarPartilha(false).getOrThrow()
+        assertEquals(false, b.contas.atualizarConta().getOrThrow().partilha)
+        p.atualizar().getOrThrow()
+        assertEquals(Partilhados(lido = true), p.partilhados.value)
     }
 }

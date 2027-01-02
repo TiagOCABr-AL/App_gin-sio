@@ -13,9 +13,11 @@ import pt.bigorna.app.servico.Tailscale
 import pt.bigorna.core.dados.Contas
 import pt.bigorna.core.dados.Repositorio
 import pt.bigorna.core.dados.Sessao
+import pt.bigorna.core.dados.TreinosPartilhados
 import pt.bigorna.core.sync.ArmazemFicheiros
 import pt.bigorna.core.sync.ContasServidor
 import pt.bigorna.core.sync.LigadorRede
+import pt.bigorna.core.sync.PartilhadosServidor
 import pt.bigorna.core.sync.RepositorioSync
 import pt.bigorna.core.sync.Servidores
 import pt.bigorna.core.sync.SessaoFicheiro
@@ -67,6 +69,14 @@ class Contentor(contexto: Context) {
         ligador = ligador,
     )
     val repositorio: Repositorio get() = repositorioSync
+
+    /** Treinos das outras contas que os partilham. */
+    val partilhados: TreinosPartilhados = PartilhadosServidor(
+        sessao = contasServidor.sessao,
+        pedir = contasServidor::pedirComSessao,
+        ficheiro = File(pasta, "partilhados.json"),
+        escopo = escopo,
+    )
 
     /** Definições atuais, ou null enquanto o estado não estiver carregado. */
     private val definicoes = { repositorioSync.estado.value.takeIf { it.carregado }?.def }

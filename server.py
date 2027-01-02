@@ -41,7 +41,7 @@ import time
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 AQUI = Path(__file__).resolve().parent
 ESTATICOS = AQUI / "static"
@@ -73,6 +73,10 @@ MAX_FALHAS_NOME, MAX_FALHAS_IP, MAX_CONTAS_IP_HORA = 5, 20, 5
 # Perfil: só estes campos, todos opcionais.
 PERFIL_TEXTO = {"nome": 60, "sexo": 30, "nascimento": 10, "objetivo": 60, "experiencia": 30}
 PERFIL_NUM = {"altura": (50, 260)}
+# Partilha dos treinos entre contas. Vale para quem ainda não escolheu; cada pessoa liga ou desliga a sua em Definições.
+PARTILHA_INICIAL = True
+TIPOS_SERIE = ("N", "A", "F", "D")
+CAMPOS_SERIE = ("kg", "reps", "seg", "km", "min")
 
 DADOS.mkdir(parents=True, exist_ok=True)
 BD = DADOS / "treinos.db"
@@ -142,6 +146,9 @@ def preparar():
             "CREATE TABLE IF NOT EXISTS sessoes ("
             "token TEXT PRIMARY KEY, uid INTEGER NOT NULL, criado REAL NOT NULL, visto REAL NOT NULL, agente TEXT)"
         )
+        # Partilha dos treinos com as outras contas: 1 = sim, 0 = não, vazio = ainda não escolheu (vale PARTILHA_INICIAL).
+        if "partilha" not in colunas(con, "utilizadores"):
+            con.execute("ALTER TABLE utilizadores ADD COLUMN partilha INTEGER")
         # Contador de sincronização de cada pessoa (cada documento gravado recebe o seguinte).
         con.execute("CREATE TABLE IF NOT EXISTS seqs (uid INTEGER PRIMARY KEY, valor INTEGER NOT NULL)")
         # Os dados que já existiam passam a pertencer ao utilizador n.º 1 (a primeira conta criada).
@@ -299,10 +306,13 @@ def criar_conta(nome, senha):
 
 def conta(uid):
     with ligar() as con:
-        linha = con.execute("SELECT id, nome, admin, criado, perfil FROM utilizadores WHERE id=?", (uid,)).fetchone()
+        linha = con.execute("SELECT id, nome, admin, criado, perfil, partilha FROM utilizadores WHERE id=?", (uid,)).fetchone()
     if not linha:
         return None
-    return {"id": linha[0], "nome": linha[1], "admin": bool(linha[2]), "criado": linha[3], "perfil": json.loads(linha[4] or "{}")}
+    return {
+        "id": linha[0], "nome": linha[1], "admin": bool(linha[2]), "criado": linha[3], "perfil": json.loads(linha[4] or "{}"),
+        "partilha": PARTILHA_INICIAL if linha[5] is None else bool(linha[5]),
+    }
 
 
 def nova_sessao(uid, agente):
@@ -485,6 +495,66 @@ def tudo(uid):
         out["ativo"] = json.loads(linha[0]) if linha else None
         out["agora"] = time.time()
         return out
+
+
+# ---------- treinos partilhados entre contas ----------
+def _serie_publica(s):
+    fora = {"tipo": s["tipo"] if s.get("tipo") in TIPOS_SERIE else "N"}
+    for k in CAMPOS_SERIE:
+        if _numero(s.get(k)):
+            fora[k] = s[k]
+    return fora
+
+
+def treino_publico(doc, pessoa, exercicios):
+    """O que os outros veem de um treino. Só passa o que está aqui: notas, RPE, rotina e dados do corpo ficam de fora."""
+    texto = lambda v, n: v[:n] if isinstance(v, str) else ""
+    dicts = lambda v: [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
+    lista = []
+    for e in dicts(doc.get("exercicios")):
+        if not isinstance(e.get("exId"), str):
+            continue
+        x = {"exId": e["exId"], "ss": e["ss"] if isinstance(e.get("ss"), str) else None}
+        meu = exercicios.get(e["exId"])  # exercício criado por essa pessoa: quem vê não o tem na sua biblioteca
+        if meu:
+            x.update({k: texto(meu.get(k), 80) for k in ("nome", "grupo", "tipo")})
+        x["series"] = [_serie_publica(s) for s in dicts(e.get("series")) if s.get("feito") is not False]
+        lista.append(x)
+    inicio, fim = doc["inicio"], doc.get("fim")
+    return {
+        "pessoa": pessoa, "id": texto(doc.get("id"), 80), "nome": texto(doc.get("nome"), 200), "inicio": inicio,
+        "fim": fim if _numero(fim) else inicio, "prs": doc["prs"] if _numero(doc.get("prs")) else 0, "exercicios": lista,
+    }
+
+
+def partilhados(uid, antes, quantos):
+    """Treinos terminados das outras contas que partilham, do mais recente para o mais antigo."""
+    with ligar() as con:
+        pessoas = {
+            r[0]: (json.loads(r[2] or "{}").get("nome") or r[1])
+            for r in con.execute(
+                "SELECT id, nome, perfil FROM utilizadores WHERE id<>? AND COALESCE(partilha, ?)=1 ORDER BY id", (uid, int(PARTILHA_INICIAL))
+            )
+        }
+        base = (
+            "SELECT * FROM (SELECT t.uid AS uid, t.dados AS dados, CASE WHEN json_valid(t.dados) THEN json_extract(t.dados, '$.inicio') END AS ini "
+            "FROM treinos t JOIN utilizadores u ON u.id=t.uid WHERE t.apagado=0 AND t.uid<>? AND COALESCE(u.partilha, ?)=1) "
+            "WHERE typeof(ini) IN ('integer', 'real') AND ini<? "
+        )
+        args = (uid, int(PARTILHA_INICIAL), antes)
+        # A página acaba num instante, não num número certo de treinos: dois que começaram ao mesmo tempo vêm juntos.
+        corte = con.execute(base + "ORDER BY ini DESC LIMIT 1 OFFSET ?", args + (quantos - 1,)).fetchone()
+        desde = corte[2] if corte else float("-inf")
+        linhas = con.execute(base + "AND ini>=? ORDER BY ini DESC, uid", args + (desde,)).fetchall()
+        mais = corte is not None and con.execute(base + "LIMIT 1", args[:2] + (desde,)).fetchone() is not None
+        criados = {}
+        for p in {r[0] for r in linhas}:
+            criados[p] = {i: json.loads(d) for i, d in con.execute("SELECT id, dados FROM exercicios WHERE uid=? AND apagado=0", (p,))}
+    return {
+        "pessoas": [{"id": i, "nome": n} for i, n in pessoas.items()],
+        "treinos": [treino_publico(json.loads(r[1]), r[0], criados[r[0]]) for r in linhas],
+        "mais": mais,
+    }
 
 
 def gravar(uid, colecao, ident, doc):
@@ -756,6 +826,15 @@ class Pedido(BaseHTTPRequestHandler):
             return self.responder(200, eu)
         if partes == ["api", "dados"]:
             return self.responder(200, tudo(uid))
+        if partes == ["api", "partilhados"]:
+            q = parse_qs(url.query)
+            try:
+                antes, quantos = float(q.get("antes", ["inf"])[0]), int(q.get("n", ["30"])[0])
+            except ValueError:
+                return self.responder(400, {"erro": "Pedido inválido"})
+            if antes != antes:
+                return self.responder(400, {"erro": "Pedido inválido"})
+            return self.responder(200, partilhados(uid, antes, max(1, min(100, quantos))))
         if partes == ["api", "eventos"]:
             return self.eventos(uid, s[1])
         if partes == ["api", "exportar"]:
@@ -1016,6 +1095,12 @@ class Pedido(BaseHTTPRequestHandler):
             with _lock, ligar() as con:
                 con.execute("UPDATE utilizadores SET perfil=? WHERE id=?", (json.dumps(perfil, ensure_ascii=False), uid))
             return self.responder(200, {"ok": True, "perfil": perfil})
+        if partes == ["api", "partilha"]:
+            if not isinstance(corpo, dict) or not isinstance(corpo.get("ligada"), bool):
+                return self.responder(400, {"erro": "Formato inválido"})
+            with _lock, ligar() as con:
+                con.execute("UPDATE utilizadores SET partilha=? WHERE id=?", (int(corpo["ligada"]), uid))
+            return self.responder(200, {"ok": True, "partilha": corpo["ligada"]})
         if partes == ["api", "registos"] and eu["admin"]:
             abertos = bool(isinstance(corpo, dict) and corpo.get("abertos"))
             with _lock, ligar() as con:

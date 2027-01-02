@@ -17,6 +17,7 @@ mod contas;
 mod dados;
 mod estaticos;
 mod http;
+mod partilha;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
