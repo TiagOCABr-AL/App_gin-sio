@@ -36,12 +36,14 @@ core/src/main/kotlin/pt/bigorna/core/
   dados/Repositorio.kt       interfaces Repositorio, Contas, Pacote, Sessao          [feito]
   dados/Formato.kt           JsonBigorna, Mapas (doc <-> Map)                         [feito]
   sync/                      cliente do servidor de casa (ver "Sincronização" abaixo)  [feito]
-  util/                      Ids, Num (ler/formatar pt-PT), Datas (formatos pt-PT, durações), Constantes
+  util/                      Ids, Num (ler/formatar pt-PT), Datas (formatos pt-PT, durações), Constantes,
+                             PaletaDestaque (cores a partir do destaque; iguais às de static/cores.js, ver testes/cores.json)
   biblioteca/                Biblioteca (126 exercícios, grupos, equipamentos, PCT_CORPORAL, rotinas de exemplo),
                              Catalogo (resolução de ids), TiposEx (colunas/cabeçalhos por tipo)
   regras/                    Analise (índices do histórico, volume, pesoEm, recordes), TextoSerie,
                              Supersets, TreinoEmCurso (começar, anterior, placeholders, marcar, sugestão,
-                             aquecimento, terminar), Rotinas (ordem, atualizar a partir de treino)
+                             aquecimento, terminar), Rotinas (ordem, atualizar a partir de treino),
+                             Feed (menu Treinos: juntar os meus aos das outras contas, cartões)
   estatisticas/              Progresso (números, semana, calendário, 12 semanas, séries por músculo,
                              por exercício, séries do gráfico), Medidas
   io/                        HevyCsv (importar), HevyNomes (tabela de 87 nomes), Csv (exportar treinos e
