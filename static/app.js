@@ -1229,10 +1229,11 @@ try { const g = JSON.parse(lerLocal('definicoes') || 'null'); if (g) DEF = { ...
 const CORES = [['', 'Laranja'], ['#d7263d', 'Vermelho'], ['#d6336c', 'Rosa'], ['#7b4fd6', 'Roxo'], ['#2563eb', 'Azul'], ['#0e9f9a', 'Turquesa'], ['#2f9e44', 'Verde'], ['#c98a00', 'Mostarda']];
 function aplicarDef() {
   const r = document.documentElement.style;
-  if (DEF.cor) {
-    const n = parseInt(DEF.cor.slice(1), 16), lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
-    r.setProperty('--acc', DEF.cor); r.setProperty('--acc-f', `color-mix(in srgb, ${DEF.cor} 16%, var(--bg))`); r.setProperty('--acc-ink', lum > .6 ? '#1b1916' : '#ffffff');
-  } else ['--acc', '--acc-f', '--acc-ink'].forEach(k => r.removeProperty(k));
+  const por = (k, v) => v ? r.setProperty(k, v) : r.removeProperty(k); // sem valor: fica o laranja do estilo.css
+  const cor = /^#[0-9a-f]{6}$/i.test(DEF.cor) ? DEF.cor.toLowerCase() : '', c = cor && paletaDestaque(cor, false), e = cor && paletaDestaque(cor, true);
+  const par = k => cor && `light-dark(${k(c)},${k(e)})`;
+  por('--acc', par(p => p.acc)); por('--acc-ink', par(p => p.tinta)); por('--acc-f', cor && 'color-mix(in srgb,var(--acc) 16%,var(--bg))');
+  for (let i = 0; i < 6; i++) por('--ss' + i, par(p => p.ss[i]));
   r.colorScheme = DEF.tema === 'claro' ? 'light' : DEF.tema === 'escuro' ? 'dark' : '';
   if (DEF.tema === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = DEF.tema === 'claro' ? 'light' : 'dark';
   gravarLocal('definicoes', JSON.stringify(DEF));
