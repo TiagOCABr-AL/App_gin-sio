@@ -21,6 +21,8 @@
   {"cor":"#00ff00","escuro":true,"acc":"#00ff00","tinta":"#1b1916","ss":["#b1a4f7","#eb7852","#e57899","#5ebafd","#cba403","#1ad3ca"]},
   {"cor":"#0000ff","escuro":false,"acc":"#0000ff","tinta":"#ffffff","ss":["#945e36","#00754d","#527503","#a63f57","#08718c","#7e589b"]},
   {"cor":"#0000ff","escuro":true,"acc":"#467dfe","tinta":"#1b1916","ss":["#ec9b69","#1bba7c","#8fae43","#ff84a4","#17bdd8","#d69dfd"]},
+  {"cor":"#000000","escuro":false,"acc":"#000000","tinta":"#ffffff","ss":["#0f7d78","#6d3fc4","#1d5fd1","#2f7a2a","#b0236a","#8a6400"]},
+  {"cor":"#000000","escuro":true,"acc":"#868686","tinta":"#1b1916","ss":["#3cc9c0","#a887f0","#6c9ff5","#6ccb5f","#f27ab7","#e0b234"]},
   {"cor":"#101010","escuro":false,"acc":"#101010","tinta":"#ffffff","ss":["#0f7d78","#6d3fc4","#1d5fd1","#2f7a2a","#b0236a","#8a6400"]},
   {"cor":"#101010","escuro":true,"acc":"#848484","tinta":"#1b1916","ss":["#3cc9c0","#a887f0","#6c9ff5","#6ccb5f","#f27ab7","#e0b234"]},
   {"cor":"#ffffff","escuro":false,"acc":"#6f6f6f","tinta":"#ffffff","ss":["#0f7d78","#6d3fc4","#1d5fd1","#2f7a2a","#b0236a","#8a6400"]},

@@ -2,7 +2,7 @@
 // que lê o mesmo cores.json (PaletaDestaqueTest.kt). Uso: node testes/cores.js [--gravar]
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const { paletaDestaque, contraste, oklch, PALETA } = require('../static/cores.js');
-const CORES = ['#c63f0b', '#d7263d', '#d6336c', '#7b4fd6', '#2563eb', '#0e9f9a', '#2f9e44', '#c98a00', '#ffff00', '#00ff00', '#0000ff', '#101010', '#ffffff', '#888888'];
+const CORES = ['#c63f0b', '#d7263d', '#d6336c', '#7b4fd6', '#2563eb', '#0e9f9a', '#2f9e44', '#c98a00', '#ffff00', '#00ff00', '#0000ff', '#000000', '#101010', '#ffffff', '#888888'];
 const ficheiro = path.join(__dirname, 'cores.json');
 const calc = CORES.flatMap(cor => [false, true].map(escuro => ({ cor, escuro, ...paletaDestaque(cor, escuro) })));
 if (process.argv.includes('--gravar')) fs.writeFileSync(ficheiro, '[\n' + calc.map(x => '  ' + JSON.stringify(x)).join(',\n') + '\n]\n');

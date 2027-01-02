@@ -29,7 +29,7 @@ function deOklch(L, C, h) {
 }
 // clareia (tema escuro) ou escurece (tema claro) até se ler bem sobre o fundo
 function legivel(hex, [L, C, h], fundo, min, escuro) {
-  while (contraste(hex, fundo) < min && L > 0 && L < 1) { L += escuro ? .01 : -.01; hex = deOklch(L, C, h); }
+  while (contraste(hex, fundo) < min && (escuro ? L < 1 : L > 0)) { L += escuro ? .01 : -.01; hex = deOklch(L, C, h); }
   return hex;
 }
 /** Cores que dependem do destaque `cor` ('#rrggbb') num tema: { acc, tinta, ss: [6 cores de superset] }. */
